@@ -82,6 +82,8 @@ Symptoms:
 Checks:
 
 - Verify `page-config.json.structuredData.entries` is present and contains valid schema objects for pages that author structured data.
+- Use the optional `structuredData.entriesByLanguage` map to replace the complete list for a locale. The runtime checks the active locale first, then its base language, then `entries`. An empty override suppresses page-authored entries for that locale. Content Hub still generates its own article entry.
+- Compare the raw response and the hydrated page after a language switch. Each managed JSON-LD script should appear once and describe the visible content in that language. See the [page config schema](schemas/page-config.schema.json).
 - Confirm entries are valid schema.org JSON objects.
 
 ### loopConfig does not render generated children

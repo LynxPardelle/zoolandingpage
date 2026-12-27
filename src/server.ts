@@ -24,7 +24,8 @@ import { resolveNavigationTarget } from '@/app/shared/utility/navigation/navigat
 import { resolveMetadataTemplates, type TMetadataTemplateContext } from '@/app/shared/utility/metadata-template.utility';
 import type { TSeoPaginationCanonical } from '@/app/shared/types/config-payloads.types';
 import { buildPaginationCanonicalUrl } from '@/app/shared/utility/pagination-canonical.utility';
-import { isSeoPaginationCanonical } from '@/app/shared/utility/config-validation/config-payload.validators';
+import { isSeoPaginationCanonical, isStructuredDataPayload } from '@/app/shared/utility/config-validation/config-payload.validators';
+import { resolveStructuredDataEntries } from '@/app/shared/utility/structured-data.utility';
 import { classifyProtectedOriginRequest, isProtectedOriginBinding, projectProtectedAssetAttributes, readPackagedProtectedOrigin, resolveProtectedRuntimeEnvironment, type ProtectedOriginBinding, type ProtectedOriginContext } from '@/app/shared/utility/auth/protected-admin-origin.utility';
 
 // Deployment selection is server-owned. Never load an origin binding from draft query data.
@@ -2911,14 +2912,14 @@ function decorateNotFoundSsrShellHtml(html: string, siteConfig: TLocalSiteConfig
   return injectProtectedSsrOverlay(markedHtml, buildNotFoundSsrShellContent(lang, homeHref));
 }
 
-function readStructuredDataEntries(pageConfig: TLocalPageConfig | null): readonly unknown[] {
+function readStructuredDataEntries(pageConfig: TLocalPageConfig | null, lang: string): readonly unknown[] {
   const structuredData = pageConfig?.structuredData;
   if (Array.isArray(structuredData)) {
     return structuredData;
   }
 
-  if (isRecord(structuredData) && Array.isArray(structuredData['entries'])) {
-    return structuredData['entries'];
+  if (isStructuredDataPayload(structuredData)) {
+    return resolveStructuredDataEntries(structuredData, lang) ?? [];
   }
 
   return [];
@@ -2966,14 +2967,14 @@ function dedupeStructuredDataEntries(entries: readonly unknown[]): readonly unkn
   return result;
 }
 
-function buildStructuredDataHeadHtml(pageConfig: TLocalPageConfig | null, managedJournal = false): string {
-  const entries = dedupeStructuredDataEntries(readStructuredDataEntries(pageConfig));
+function buildStructuredDataHeadHtml(pageConfig: TLocalPageConfig | null, lang: string): string {
+  const entries = dedupeStructuredDataEntries(readStructuredDataEntries(pageConfig, lang));
   if (entries.length === 0) {
     return '';
   }
 
   return entries
-    .map((entry, index) => `<script type="application/ld+json"${managedJournal ? ` data-zlp-structured-data-key="sd:bootstrap:${index}"` : ''}>${escapeScriptJson(entry)}</script>`)
+    .map((entry, index) => `<script type="application/ld+json" data-zlp-structured-data-key="sd:bootstrap:${index}">${escapeScriptJson(entry)}</script>`)
     .join('\n');
 }
 
@@ -3632,7 +3633,7 @@ function withContentHubSeoPageConfig(
     },
     structuredData: {
       entries: [
-        ...readStructuredDataEntries(pageConfig).filter((entry) => !hasStructuredDataType(entry, 'BlogPosting')),
+        ...readStructuredDataEntries(pageConfig, lang).filter((entry) => !hasStructuredDataType(entry, 'BlogPosting')),
         buildContentHubArticleStructuredData(host, siteConfig, article, canonical, image),
       ],
     },
@@ -3867,7 +3868,7 @@ async function decorateHtmlResponse(
     buildSearchConsoleHeadHtml(lookupDomain, siteConfig),
     buildBrowserIconsHeadHtml(siteConfig),
     buildRobotsHeadHtml(req, siteConfig, pageConfig),
-    buildStructuredDataHeadHtml(pageConfig, !!contentHubDelivery || !!journalSeoConfig?.runtime?.contentHubs?.some(isFixedJournal)),
+    buildStructuredDataHeadHtml(pageConfig, responseLang),
     buildCanonicalHeadHtml(
       req,
       lookupDomain,

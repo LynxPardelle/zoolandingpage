@@ -756,6 +756,9 @@ test('built SSR server decorates configured drafts with Google tag, Search Conso
         canonical: `https://${domain}${routePath}`,
       },
       structuredData: {
+        entriesByLanguage: {
+          en: pageId === 'contact' ? [] : [{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'English page' }],
+        },
         entries: [
           {
             '@context': 'https://schema.org',
@@ -895,8 +898,21 @@ test('built SSR server decorates configured drafts with Google tag, Search Conso
   assert.match(html, /data-zlp-boot-logo[^>]+src="https:\/\/assets\.zoolandingpage\.com\.mx\/zoositioweb\.com\.mx\/shared\/brand\/favicon\.svg"/);
   assert.match(html, /data-zlp-boot-title[^>]*>Zoo Sitio Web<\/strong>/);
   assert.match(html, /data-zlp-boot-subtitle[^>]*>zoositioweb\.com\.mx<\/span>/);
-  assert.match(html, /<script type="application\/ld\+json"/);
-  assert.match(html, /"@type":"WebSite"/);
+  const scripts = (markup) => [...markup.matchAll(/<script type="application\/ld\+json"([^>]*)>(.*?)<\/script>/g)];
+  const [fallback] = scripts(html);
+  assert.equal(scripts(html).length, 1);
+  assert.equal(JSON.parse(fallback[2])['@type'], 'WebSite');
+  const enResponse = await fetch('http://127.0.0.1:' + port + '/?lang=en', { headers: fixtureHeaders });
+  assert.equal(enResponse.status, 200, serverOutput);
+  const english = scripts(await enResponse.text());
+  assert.equal(english.length, 1);
+  assert.equal(JSON.parse(english[0][2]).name, 'English page');
+  for (const [, attributes] of [fallback, ...english]) {
+    assert.match(attributes, /data-zlp-structured-data-key="sd:bootstrap:0"/);
+  }
+  const empty = await fetch('http://127.0.0.1:' + port + '/contact?lang=en', { headers: fixtureHeaders });
+  assert.equal(empty.status, 200, serverOutput);
+  assert.equal(scripts(await empty.text()).length, 0);
   assert.match(html, /hreflang="en"/);
 
   const dirtySeoResponse = await fetch(

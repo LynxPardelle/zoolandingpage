@@ -617,6 +617,7 @@ export type TSeoPayload = {
 
 export type TStructuredDataPayload = {
     readonly entries: readonly Record<string, unknown>[];
+    readonly entriesByLanguage?: Readonly<Record<string, readonly Record<string, unknown>[]>>;
 };
 
 export type TPageAnalyticsConfig = TAnalyticsSharedConfig & {
