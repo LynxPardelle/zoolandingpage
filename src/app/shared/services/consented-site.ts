@@ -1,4 +1,5 @@
 import type { TDraftSiteConfigPayload } from '../types/config-payloads.types';
+import { normalizeDraftRoutePath } from '../utility/route-matching/draft-route-matching';
 import { createPrivateMeasurement } from './private-measurement';
 import { setupBookingWidget } from './booking-widget';
 
@@ -32,15 +33,22 @@ const css = [
   '@media print{[data-analytics-box]{display:none}}',
 ].join('\n');
 
+export function publicMeasurementRoute(routes: TDraftSiteConfigPayload['routes'], notFound: string | undefined, pathname: string) {
+  const normalized = normalizeDraftRoutePath(pathname);
+  return routes.find(route => route.path === normalized && !route.auth?.required && route.pageId !== notFound);
+}
+
 export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayload, calendar: string, origin: string) {
   const view = doc.defaultView!;
   const settings = site.runtime!.consentMeasurement!;
-  const routes = site.routes.filter(r => !r.auth?.required && r.pageId !== site.notFoundPageId);
-  const path = () => routes.find(r => r.path === doc.location.pathname)?.path ?? '';
-  const live = origin === 'https://' + site.domain && routes.some(r => r.path === settings.privacyPath);
+  const routeFor = (pathname: string) => publicMeasurementRoute(site.routes, site.notFoundPageId, pathname);
+  const current = () => routeFor(doc.location.pathname);
+  const live = origin === 'https://' + site.domain && !!routeFor(settings.privacyPath);
   const key = 'site-measurement-v1';
-  const metrics = createPrivateMeasurement(doc, settings.measurementId, path);
   let lang: keyof typeof copy = 'es';
+  const metrics = createPrivateMeasurement(doc, settings.measurementId, () => current()?.path ?? '',
+    () => ({ language: lang, fixed: !!current()?.language }));
+  let initialized = false;
   const unbind = setupBookingWidget(doc, calendar, () => lang, metrics.record);
   const box = doc.createElement('aside');
   const panel = doc.createElement('section');
@@ -99,14 +107,18 @@ export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayloa
     doc.body.appendChild(box);
     doc.addEventListener('click', click);
     view.addEventListener('storage', storage);
-    let stored = null;
-    try { stored = view.localStorage.getItem(key); } catch { /* Start without consent. */ }
-    sync(stored);
   }
   return {
     update(language: string) {
-      lang = language === 'en' || language === 'zh' ? language : 'es';
+      const locale = (current()?.language || language).toLowerCase().split(/[-_]/)[0];
+      lang = locale === 'en' || locale === 'zh' ? locale : 'es';
       if (!live) return;
+      if (!initialized) {
+        initialized = true;
+        let stored = null;
+        try { stored = view.localStorage.getItem(key); } catch { /* Start without consent. */ }
+        sync(stored);
+      }
       const words = copy[lang];
       box.lang = lang;
       box.setAttribute('aria-label', words.title);
@@ -125,7 +137,7 @@ export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayloa
       view.removeEventListener('storage', storage);
       doc.removeEventListener('click', click);
       box.remove();
-      if (choice === 'accepted') metrics.revoke();
+      if (choice === 'accepted') metrics.revoke('disconnect');
     },
   };
 }

@@ -1,4 +1,4 @@
-import { startSiteMeasurement } from './consented-site';
+import { publicMeasurementRoute, startSiteMeasurement } from './consented-site';
 import type { TDraftSiteConfigPayload } from '../types/config-payloads.types';
 
 describe('consented site measurement', () => {
@@ -15,6 +15,15 @@ describe('consented site measurement', () => {
     return handle;
   };
   beforeEach(() => localStorage.removeItem(key));
+  it('uses the catalog path for aliases and rejects private and unknown routes', () => {
+    const routes = [...site.routes, { path: '/staff', pageId: 'admin', auth: { required: true } },
+      { path: '/404', pageId: 'error' }];
+    expect(publicMeasurementRoute(routes, 'error', '/privacy/')?.path).toBe('/privacy');
+    expect(publicMeasurementRoute(routes, 'error', '//privacy///')?.path).toBe('/privacy');
+    expect(publicMeasurementRoute(routes, 'error', '/unknown/')).toBeUndefined();
+    expect(publicMeasurementRoute(routes, 'error', '/staff/')).toBeUndefined();
+    expect(publicMeasurementRoute(routes, 'error', '/404/')).toBeUndefined();
+  });
   afterEach(() => {
     stop?.();
     localStorage.removeItem(key);
