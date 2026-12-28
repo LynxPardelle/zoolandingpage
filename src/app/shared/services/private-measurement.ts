@@ -1,0 +1,156 @@
+const actions = ['whatsapp_click', 'appointment_open', 'appointment_booked'] as const;
+type Action = typeof actions[number];
+
+const sources = new Set([
+  'google', 'bing', 'meta', 'whatsapp', 'instagram', 'newsletter', 'chatgpt', 'perplexity',
+  'copilot', 'claude', 'gemini', 'facebook', 'tiktok',
+]);
+const media = new Set(['paid_social', 'organic_social', 'cpc', 'social', 'email', 'referral', 'organic']);
+const referrers = new Set([
+  'google.com', 'google.com.mx', 'bing.com', 'facebook.com', 'instagram.com', 'whatsapp.com',
+  'chatgpt.com', 'perplexity.ai', 'copilot.microsoft.com', 'claude.ai', 'gemini.google.com', 'tiktok.com',
+]);
+
+function campaign(query: URLSearchParams) {
+  const source = query.get('utm_source')?.toLowerCase();
+  const medium = query.get('utm_medium')?.toLowerCase();
+  const name = query.get('utm_campaign')?.toLowerCase();
+  return {
+    ...(source && sources.has(source) ? { campaign_source: source } : {}),
+    ...(medium && media.has(medium) ? { campaign_medium: medium } : {}),
+    ...(name && /^(?:mx[0-9]{2}|c[0-9]{3})$/.test(name) ? { campaign_name: name } : {}),
+  };
+}
+
+function referral(doc: Document) {
+  try {
+    const url = new URL(doc.referrer);
+    if (url.protocol === 'https:' && !url.port && url.origin !== doc.location.origin
+      && referrers.has(url.hostname.replace(/^www\./, ''))) {
+      return { page_referrer: url.origin + '/' };
+    }
+  } catch { /* Direct visit or an invalid referrer. */ }
+  // Override the browser default even when the referrer cannot be shared.
+  return { page_referrer: doc.location.origin + '/', ignore_referrer: true };
+}
+
+const deniedAds = {
+  ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied',
+};
+
+/** getPath must return an exact public catalog route, or an empty string to opt the current page out. */
+export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string) {
+  const target = doc.defaultView as (Window & {
+    zlpMeasurementLayer?: IArguments[];
+    [key: `ga-disable-${string}`]: boolean;
+  }) | null;
+  const valid = /^G-[A-Z0-9]{4,20}$/.test(measurementId);
+  const disabled = `ga-disable-${measurementId}` as const;
+  let allowed = false;
+  let current = '';
+  let script: HTMLScriptElement | undefined;
+  let loaded = false;
+  let layer: IArguments[] | undefined;
+
+  // Google Tag expects the arguments object, not an array. Keep unrelated dataLayer entries isolated.
+  function tag(..._args: unknown[]) {
+    layer?.push(arguments);
+  }
+
+  function context() {
+    if (!allowed) return null;
+    const path = getPath();
+    if (!path || !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(path)) return null;
+    const query = new URLSearchParams(doc.location.search);
+    const requested = query.get('lang');
+    const locale = doc.documentElement.lang.toLowerCase().split('-')[0];
+    const language = [requested, locale].find(l => l === 'en' || l === 'zh' || l === 'es') ?? 'es';
+    return {
+      page_location: doc.location.origin + path + (language === 'es' ? '' : '?lang=' + language),
+      page_title: path === '/' ? 'Inicio' : path.slice(1).replace(/[-/]/g, ' '),
+      language,
+      ...referral(doc),
+      ...campaign(query),
+    };
+  }
+
+  function page() {
+    const safe = context();
+    if (!target || !safe) {
+      current = '';
+      return;
+    }
+    if (current === safe.page_location) return;
+    if (!layer) {
+      // Never take over another tag or replay events that were queued before opt-in.
+      if (target.zlpMeasurementLayer) return;
+      layer = target.zlpMeasurementLayer = [];
+      target[disabled] = false;
+      tag('consent', 'default', { ...deniedAds, analytics_storage: 'granted' });
+      tag('set', 'ads_data_redaction', true);
+      tag('js', new Date());
+      tag('config', measurementId, {
+        ...safe, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
+        cookie_domain: 'none', cookie_path: '/', cookie_flags: 'SameSite=Lax;Secure',
+      });
+      const request = doc.createElement('script');
+      script = request;
+      request.async = true;
+      request.referrerPolicy = 'no-referrer';
+      request.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId + '&l=zlpMeasurementLayer';
+      request.onload = () => { if (request === script) loaded = true; };
+      request.onerror = () => {
+        if (request !== script) return;
+        request.remove();
+        script = undefined;
+        loaded = false;
+        current = '';
+        delete target.zlpMeasurementLayer;
+        layer = undefined;
+      };
+      doc.head.appendChild(request);
+    }
+    current = safe.page_location;
+    tag('event', 'page_view', { ...safe, send_to: measurementId });
+  }
+
+  return {
+    grant(): void {
+      if (!valid || !target || allowed) return;
+      allowed = true;
+      if (layer) {
+        target[disabled] = false;
+        tag('consent', 'update', { ...deniedAds, analytics_storage: 'granted' });
+      }
+      page();
+    },
+    revoke(): void {
+      if (!valid || !target) return;
+      allowed = false;
+      current = '';
+      target[disabled] = true;
+      if (layer && loaded) {
+        tag('consent', 'update', { ...deniedAds, analytics_storage: 'denied' });
+      } else if (layer) {
+        // Discard all unprocessed commands if consent is withdrawn while the script is loading.
+        layer.length = 0;
+        script?.remove();
+        script = undefined;
+        delete target.zlpMeasurementLayer;
+        layer = undefined;
+      }
+      for (const key of ['_ga', '_ga_' + measurementId.slice(2)]) {
+        try {
+          doc.cookie = key + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+          doc.cookie = key + '=; Path=/; Max-Age=0; Domain=' + doc.location.hostname + '; SameSite=Lax; Secure';
+        } catch { /* Delivery remains disabled when cookie access is blocked. */ }
+      }
+    },
+    page,
+    record(event: Action): void {
+      if (!actions.includes(event) || !layer) return;
+      const safe = context();
+      if (safe) tag('event', event, { ...safe, send_to: measurementId });
+    },
+  };
+}

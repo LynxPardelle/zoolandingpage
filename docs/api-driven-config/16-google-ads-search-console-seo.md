@@ -2,6 +2,14 @@
 
 This guide covers draft-owned Google tag, Google Ads conversion, Search Console, robots, sitemap, and consent settings.
 
+## Consent before loading GA4
+
+For a public site using only GA4 with an opt-in prompt, set `runtime.analytics` to `{ "enabled": false }` and add `runtime.consentMeasurement` with the public web stream `measurementId` and a local, single-segment `privacyPath` that matches a published route. Omit all other Google tags and host overrides. Disable enhanced measurement in the web stream to avoid automatic outbound URLs, form events and redundant page views. The general Google tag configuration below loads through SSR independently of the analytics switch.
+
+The optional module runs measurement only at the exact HTTPS site domain after the visitor accepts. The Cookies control reopens the choice. Refusing measurement leaves contact and booking available. Only public catalog paths and supported languages may appear in page locations. Use approved source and medium values in `private-measurement.ts` and neutral campaign codes such as `mx01` or `c001`. Unknown values and free-text fields are dropped.
+
+Configure `ctaTargets.calendlyUrl` in the shared variables for an inline booking dialog. The widget loads on demand, including in preview. A direct external link remains available if the embed fails. The events are `whatsapp_click`, `appointment_open` and `appointment_booked`. Only a confirmation message from the active Calendly frame triggers the booking event. Reservations made outside that dialog and completed message exchanges require separate evidence.
+
 ## Google tag config
 
 Add Google settings under `site-config.json.runtime.analytics.googleTag`.
