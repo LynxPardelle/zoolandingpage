@@ -3,9 +3,9 @@ import { environment as hosted } from '@/environments/environment.testing';
 import { environment as production } from '@/environments/environment.prod';
 import { previewLink, reportDestination, requestedPreview, resolveQaContext } from './qa-context';
 
-const qaPreview = local.qaPreview!;
-
 describe('Development QA context', () => {
+  const qaPreview = local.qaPreview;
+  if (qaPreview?.mode !== 'local') throw new Error('Tests require the offline catalog.');
   const env = { development: true, production: false, drafts: { enabled: true, basePath: 'drafts' }, qaPreview };
   const domain = qaPreview.domain;
   const pageId = 'default';
@@ -57,23 +57,30 @@ describe('Development QA context', () => {
 });
 
 describe('Hosted QA preview', () => {
-  const preview = hosted.qaPreview!;
+  const preview = {
+    ...hosted.qaPreview!, domain: 'example.test', project: 'another-project',
+    pages: [
+      { alias: 'home', path: '/', label: 'Inicio', pageId: 'landing', targets: [] },
+      { alias: 'shop', path: '/shop', label: 'Tienda', pageId: 'catalog', targets: [] },
+    ],
+  };
   const site = { domain: preview.domain, routes: preview.pages };
 
   for (const page of preview.pages) {
     it('preserves the selected route on entering and leaving ' + page.alias, () => {
-      const clean = 'https://test.zoolandingpage.com.mx' + page.path + '?draftDomain=zooberiahsystems.com';
+      const clean = 'https://test.zoolandingpage.com.mx' + page.path + '?draftDomain=example.test';
       const url = new URL(clean + '&qa=send');
       expect(previewLink(preview, page, false)).toBe(clean);
       expect(previewLink(preview, page, true)).toBe(url.href);
       const current = { domain: preview.domain, pageId: page.pageId };
-      const context = resolveQaContext(hosted, url, site, current)!;
+      expect(resolveQaContext(hosted, url, site, current)).toBeNull();
+      const context = resolveQaContext(hosted, url, site, current, preview)!;
       expect(context.page).toBe(page);
       expect(requestedPreview(hosted, new URL(clean))).toBeNull();
       expect(resolveQaContext(production, url, site, current)).toBeNull();
       expect(resolveQaContext(local, url, site, current)).toBeNull();
       expect(reportDestination(context, 'page', 390)).toBe(
-        'https://qa-test.zooberiahsystems.com/report?project=zooberiah&page=' + page.alias + '&target=page&width=390',
+        'https://qa-test.zooberiahsystems.com/report?project=another-project&page=' + page.alias + '&target=page&width=390',
       );
       for (const portal of ['https://other.test/report', preview.portal + '?name=example', preview.portal + '#test']) {
         expect(reportDestination({ preview: { ...preview, portal }, page }, 'page', 390)).toBeNull();
@@ -85,8 +92,12 @@ describe('Hosted QA preview', () => {
     const base = previewLink(preview, preview.pages[0], true);
     for (const candidate of [
       base.replace('https:', 'http:'), base.replace('test.', ''), base.replace('test.', 'alias.'),
-      base.replace('/?', '/blog?'), base + '&qa=send', base + '&qa=other', base + '&lang=en',
+      base.replace('/?', '/blog/:article?'), base + '&qa=send', base + '&qa=other', base + '&lang=en',
       base.replace('qa=send', 'QA=send'), base + '&target=other', base + '&draftDomain=other.test',
+      base.replace('example.test', '127.0.0.1'), base + '#anchor', base + '&draftPageId=landing',
+      base.replace('qa=send', 'qa=%73end'), base.replace('example.test', 'other.test%2Fprofile'),
+      base.replace('example.test', 'other.internal'), base.replace('/?', '/tienda/checkout?'),
+      base.replace('/?', '/admin-panel?'), base.replace('/?', '/order-12345678?'),
     ]) expect(requestedPreview(hosted, new URL(candidate))).withContext(candidate).toBeNull();
   });
 });

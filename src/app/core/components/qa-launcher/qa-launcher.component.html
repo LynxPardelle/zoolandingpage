@@ -13,9 +13,17 @@
       [style.width.px]="rect.width" [style.height.px]="rect.height"></div>
   }
   <header>
-    <span>{{ context().page.label }}</span>
-    @if (alternate(); as other) {
-      <a class="switch" [href]="other.href" rel="noreferrer" referrerpolicy="no-referrer">Ir a {{ other.label }} →</a>
+    @if (context().preview.pages.length > 2) {
+      <select #pages aria-label="Página de la revisión" (change)="switchPage(pages.value)">
+        @for (item of context().preview.pages; track item.alias) {
+          <option [value]="item.alias" [selected]="item.alias === context().page.alias">{{ item.label }}</option>
+        }
+      </select>
+    } @else {
+      <span>{{ context().page.label }}</span>
+      @if (alternate(); as other) {
+        <a class="switch" [href]="other.href" rel="noreferrer" referrerpolicy="no-referrer">Ir a {{ other.label }} →</a>
+      }
     }
     <button class="close" type="button" aria-label="Cerrar" (click)="panel.close()">×</button>
   </header>

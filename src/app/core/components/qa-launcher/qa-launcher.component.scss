@@ -75,13 +75,27 @@ dialog::backdrop { background: #08192455; }
 
 header {
   display: flex;
+  gap: .55rem;
   justify-content: space-between;
   align-items: center;
   color: #006960;
   font-weight: 650;
 }
+header select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+  border: 1px solid #91a7ac;
+  border-radius: .55rem;
+  padding-inline: .5rem;
+}
+header span, .switch, .choices button { min-width: 0; overflow-wrap: anywhere; }
 
 .close {
+  flex: none;
   width: 44px;
   font-size: 26px;
   justify-content: center;
@@ -95,6 +109,8 @@ h2 {
 
 .choices {
   display: grid;
+  max-height: 35dvh;
+  overflow-y: auto;
   gap: 6px;
 }
 
