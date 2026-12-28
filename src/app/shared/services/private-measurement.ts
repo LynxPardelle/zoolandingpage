@@ -38,8 +38,12 @@ const deniedAds = {
   ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied',
 };
 
+// A route can dispose the controller while its loaded script remains in this document.
+const loadedTags = new WeakMap<Document, { measurementId: string; layer: IArguments[] }>();
+
 /** getPath must return an exact public catalog route, or an empty string to opt the current page out. */
-export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string) {
+export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string,
+  resolvedLocale?: () => { language: string; fixed: boolean }) {
   const target = doc.defaultView as (Window & {
     zlpMeasurementLayer?: IArguments[];
     [key: `ga-disable-${string}`]: boolean;
@@ -62,11 +66,11 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
     const path = getPath();
     if (!path || !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(path)) return null;
     const query = new URLSearchParams(doc.location.search);
-    const requested = query.get('lang');
-    const locale = doc.documentElement.lang.toLowerCase().split('-')[0];
-    const language = [requested, locale].find(l => l === 'en' || l === 'zh' || l === 'es') ?? 'es';
+    const routeLocale = resolvedLocale?.();
+    const locale = (routeLocale?.language || doc.documentElement.lang).toLowerCase().split(/[-_]/)[0];
+    const language = locale === 'en' || locale === 'zh' ? locale : 'es';
     return {
-      page_location: doc.location.origin + path + (language === 'es' ? '' : '?lang=' + language),
+      page_location: doc.location.origin + path + (routeLocale?.fixed || language === 'es' ? '' : '?lang=' + language),
       page_title: path === '/' ? 'Inicio' : path.slice(1).replace(/[-/]/g, ' '),
       language,
       ...referral(doc),
@@ -81,13 +85,19 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
       return;
     }
     if (current === safe.page_location) return;
+    if (!layer && target.zlpMeasurementLayer) {
+      const owner = loadedTags.get(doc);
+      if (owner?.measurementId !== measurementId || owner.layer !== target.zlpMeasurementLayer) return;
+      layer = owner.layer;
+      loaded = true;
+    }
     if (!layer) {
-      // Never take over another tag or replay events that were queued before opt-in.
-      if (target.zlpMeasurementLayer) return;
       layer = target.zlpMeasurementLayer = [];
       target[disabled] = false;
       tag('consent', 'default', { ...deniedAds, analytics_storage: 'granted' });
       tag('set', 'ads_data_redaction', true);
+      // Suppress automatic page views before the tag can infer a raw location.
+      tag('set', { ...safe, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
       tag('js', new Date());
       tag('config', measurementId, {
         ...safe, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
@@ -98,17 +108,25 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
       request.async = true;
       request.referrerPolicy = 'no-referrer';
       request.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId + '&l=zlpMeasurementLayer';
-      request.onload = () => { if (request === script) loaded = true; };
+      request.onload = () => {
+        if (request !== script || !layer || target.zlpMeasurementLayer !== layer) return;
+        loaded = true;
+        loadedTags.set(doc, { measurementId, layer });
+      };
       request.onerror = () => {
         if (request !== script) return;
         request.remove();
         script = undefined;
         loaded = false;
         current = '';
-        delete target.zlpMeasurementLayer;
+        if (target.zlpMeasurementLayer === layer) delete target.zlpMeasurementLayer;
         layer = undefined;
       };
       doc.head.appendChild(request);
+    } else if (!current && loaded) {
+      if (target.zlpMeasurementLayer !== layer) return;
+      target[disabled] = false;
+      tag('consent', 'update', { ...deniedAds, analytics_storage: 'granted' });
     }
     current = safe.page_location;
     tag('event', 'page_view', { ...safe, send_to: measurementId });
@@ -118,27 +136,25 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
     grant(): void {
       if (!valid || !target || allowed) return;
       allowed = true;
-      if (layer) {
-        target[disabled] = false;
-        tag('consent', 'update', { ...deniedAds, analytics_storage: 'granted' });
-      }
       page();
     },
-    revoke(): void {
+    revoke(reason: 'withdrawal' | 'disconnect' = 'withdrawal'): void {
       if (!valid || !target) return;
       allowed = false;
       current = '';
       target[disabled] = true;
-      if (layer && loaded) {
+      if (layer && loaded && reason === 'withdrawal') {
         tag('consent', 'update', { ...deniedAds, analytics_storage: 'denied' });
-      } else if (layer) {
+      } else if (layer && !loaded) {
         // Discard all unprocessed commands if consent is withdrawn while the script is loading.
         layer.length = 0;
         script?.remove();
         script = undefined;
-        delete target.zlpMeasurementLayer;
+        if (target.zlpMeasurementLayer === layer) delete target.zlpMeasurementLayer;
         layer = undefined;
       }
+      // A shell teardown pauses delivery without changing the visitor's cookie choice.
+      if (reason === 'disconnect') return;
       for (const key of ['_ga', '_ga_' + measurementId.slice(2)]) {
         try {
           doc.cookie = key + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
