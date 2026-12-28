@@ -21,10 +21,17 @@ export type TQaPreview = {
     readonly pages: readonly TQaPage[];
 };
 
+// Only the local rehearsal has a compiled project. Hosted testing resolves one per request.
+export type TQaSettings = (TQaPreview & { readonly mode: 'local' }) | {
+    readonly mode: 'testing';
+    readonly origin: string;
+    readonly portal: string;
+};
+
 export type TEnvironment = {
     readonly production: boolean;
     readonly development: boolean;
-    readonly qaPreview?: TQaPreview;
+    readonly qaPreview?: TQaSettings;
     readonly apiUrl: string;
     readonly apiProxyUrl?: string;
     readonly apiProxyTestUrl?: string;
