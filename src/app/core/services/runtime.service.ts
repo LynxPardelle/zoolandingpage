@@ -78,6 +78,7 @@ export class RuntimeService {
     private initializeId = 0;
     private initialPageViewTracked = false;
     private measurement?: { update(language: string): void; dispose(): void };
+    private measurementRoute?: { path: string; pageId: string; language: string; mounted: boolean };
     private postBootstrapBrowserWorkId = 0;
     private renderedCssUpdateId = 0;
     private renderedCssUpdateScheduled = false;
@@ -132,9 +133,10 @@ export class RuntimeService {
             return;
         }
 
-        // Completed payloads survive disconnect, but their document-scoped font faces do not.
+        // Completed payloads survive disconnect, but document-scoped resources do not.
         const siteConfig = this.configStore.siteConfig();
         if (siteConfig) void this.draftFonts.activate(siteConfig.domain, siteConfig.site?.fonts);
+        this.mountMeasurement();
         this.configureDebugWorkspaceAfterConnect();
     }
 
@@ -145,8 +147,7 @@ export class RuntimeService {
             this.hasRequestedInitialBootstrap = false;
         }
         this.analytics.stopPageEngagementTracking();
-        this.measurement?.dispose();
-        this.measurement = undefined;
+        this.disposeMeasurement(true);
         this.runtimeDataSources.stop();
         this.combosService.stopCssRuntime();
         this.postBootstrapBrowserWorkId++;
@@ -335,6 +336,10 @@ export class RuntimeService {
         try {
             const context = await this.draftRuntime.resolveActiveDraftContext();
             if (initializeId !== this.initializeId) return;
+            const publicRoute = context.route && !context.publicRedirect && !context.notFound
+                && context.originRole !== 'protected-admin' && !this.isProtectedRoute(context.route)
+                && context.route.pageId === context.pageId && context.route.path === normalizeDraftRoutePath(context.path);
+            if (!publicRoute) this.disposeMeasurement();
             if (context.publicRedirect) {
                 if (this.isBrowser) this.navigateWhenBrowserShellReady(context.publicRedirect, true);
                 return;
@@ -465,18 +470,14 @@ export class RuntimeService {
             if (this.isBrowser) {
                 this.installRenderedDraft(domain, pageId, componentsPayload, rootIds, modalRootIds);
                 const site = this.configStore.siteConfig();
-                if (site?.runtime?.consentMeasurement && context.originRole !== 'protected-admin'
-                    && !this.isProtectedRoute(context.route)) {
-                    const language = context.route?.language || lang || document.documentElement.lang;
-                    const calendar = this.configStore.variables()?.variables.ctaTargets?.['calendlyUrl'] ?? '';
-                    void import('@/app/shared/services/consented-site').then(({ startSiteMeasurement }) => {
-                        if (this.initializeId !== initializeId) return;
-                        this.measurement ??= startSiteMeasurement(document, site, calendar, window.location.origin);
-                        this.measurement.update(language);
-                    }).catch(() => { /* Native links remain usable if the optional bundle fails. */ });
-                } else if (this.measurement) {
-                    this.measurement.dispose();
-                    this.measurement = undefined;
+                if (publicRoute && site?.runtime?.consentMeasurement && pageId !== site.notFoundPageId) {
+                    this.measurementRoute = {
+                        path: normalizeDraftRoutePath(context.path), pageId, mounted: false,
+                        language: boot.i18n?.lang || context.route?.language || lang || document.documentElement.lang,
+                    };
+                    this.mountMeasurement();
+                } else {
+                    this.disposeMeasurement();
                 }
                 await this.articleDesk.start(context);
                 void this.startRuntimeDataSources(domain, pageId, dataSources, context.routeParams);
@@ -504,6 +505,48 @@ export class RuntimeService {
                 this.clearPrivateRouteLoading();
             }
         }
+    }
+
+    private loadMeasurement() {
+        return import('@/app/shared/services/consented-site');
+    }
+
+    private mountMeasurement(): void {
+        const route = this.measurementRoute;
+        if (!this.isBrowser || !route || route.mounted) return;
+        const site = this.configStore.siteConfig();
+        if (!site?.runtime?.consentMeasurement || route.path !== normalizeDraftRoutePath(window.location.pathname)
+            || route.pageId === site.notFoundPageId || this.configStore.validationIssues().length
+            || !site.routes.some(r => r.path === route.path && r.pageId === route.pageId && !r.auth?.required)) {
+            this.disposeMeasurement();
+            return;
+        }
+        // A shell can connect while the app initializer is still importing the optional bundle.
+        route.mounted = true;
+        if (this.measurement) {
+            this.measurement.update(route.language);
+            return;
+        }
+        const id = this.initializeId;
+        const calendar = this.configStore.variables()?.variables.ctaTargets?.['calendlyUrl'] ?? '';
+        void this.loadMeasurement().then(({ startSiteMeasurement }) => {
+            if (this.initializeId !== id || this.measurementRoute !== route) return;
+            if (normalizeDraftRoutePath(window.location.pathname) !== route.path || this.configStore.siteConfig() !== site) {
+                this.disposeMeasurement();
+                return;
+            }
+            this.measurement = startSiteMeasurement(document, site, calendar, window.location.origin);
+            this.measurement.update(route.language);
+        }).catch(() => {
+            if (this.initializeId === id && this.measurementRoute === route) this.disposeMeasurement(true);
+        });
+    }
+
+    private disposeMeasurement(keepRoute = false): void {
+        if (!keepRoute) this.measurementRoute = undefined;
+        else if (this.measurementRoute) this.measurementRoute.mounted = false;
+        this.measurement?.dispose();
+        this.measurement = undefined;
     }
 
     private isProtectedRoute(route: TDraftSiteRouteEntry | null | undefined): boolean {
@@ -1032,6 +1075,7 @@ export class RuntimeService {
     }
 
     clearRenderedDraft(domain: string, pageId: string): void {
+        this.disposeMeasurement();
         this.draftFonts.clear();
         this.rootComponentsIds.set([]);
         this.modalRootIds.set(this.resolveModalRootIds([]));

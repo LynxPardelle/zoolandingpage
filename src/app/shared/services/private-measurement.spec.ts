@@ -62,6 +62,7 @@ describe('consent-only site measurement', () => {
     location.search = '?utm_source=google';
     measure.page();
     location.search = '?lang=en';
+    local.documentElement.lang = 'en';
     measure.page();
     measure.page();
     location.pathname = '/contacto';
@@ -72,7 +73,8 @@ describe('consent-only site measurement', () => {
   });
 
   it('disables automatic views and sets only the safe location before tag initialization', () => {
-    const { location, measure, commands, events } = setup();
+    const { local, location, measure, commands, events } = setup();
+    local.documentElement.lang = 'en';
     location.search = '?lang=en&anything=untrusted';
     location.hash = 'untrusted';
     measure.grant();
@@ -88,8 +90,23 @@ describe('consent-only site measurement', () => {
     expect(events().map(c => c[1])).toEqual(['page_view']);
   });
 
+  it('prefers the rendered route language and keeps language-bound paths canonical', () => {
+    const { local, location, path, events } = setup();
+    location.pathname = '/offices/eng';
+    location.search = '?lang=zh';
+    local.documentElement.lang = 'zh';
+    const measure = createPrivateMeasurement(local, id, path, () => ({ language: 'en', fixed: true }));
+    measure.grant();
+    measure.record('whatsapp_click');
+    expect(events().length).toBe(2);
+    for (const event of events()) expect(event[2]).toEqual(jasmine.objectContaining({
+      page_location: 'https://example.test/offices/eng', language: 'en',
+    }));
+  });
+
   it('drops sensitive input, arbitrary campaign tags, click IDs, hashes and referrer paths', () => {
-    const { location, measure, commands, events } = setup();
+    const { local, location, measure, commands, events } = setup();
+    local.documentElement.lang = 'zh';
     location.search = '?lang=zh&utm_campaign=mx01&utm_medium=paid_social&utm_source=instagram&utm_term=untrusted&gclid=untrusted&anything=untrusted';
     location.hash = 'untrusted';
     measure.grant();
@@ -149,10 +166,11 @@ describe('consent-only site measurement', () => {
   });
 
   it('resumes its own loaded tag on a public return after a protected route', () => {
-    const { local, location, target, measure, events, commands, path } = setup();
+    const { local, location, target, measure, events, commands, path, deleted } = setup();
     measure.grant();
     local.scripts[0].dispatchEvent(new Event('load'));
-    measure.revoke();
+    measure.revoke('disconnect');
+    expect(deleted).toEqual([]);
     const replacement = createPrivateMeasurement(local, id, path);
     path.and.returnValue('');
     replacement.grant();
@@ -171,6 +189,7 @@ describe('consent-only site measurement', () => {
     expect(local.scripts.length).toBe(1);
     expect(commands().filter(c => c[0] === 'config').length).toBe(1);
     replacement.revoke();
+    expect(deleted.length).toBeGreaterThan(0);
     expect(target['ga-disable-' + id]).toBeTrue();
   });
 

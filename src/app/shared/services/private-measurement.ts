@@ -42,7 +42,8 @@ const deniedAds = {
 const loadedTags = new WeakMap<Document, { measurementId: string; layer: IArguments[] }>();
 
 /** getPath must return an exact public catalog route, or an empty string to opt the current page out. */
-export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string) {
+export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string,
+  resolvedLocale?: () => { language: string; fixed: boolean }) {
   const target = doc.defaultView as (Window & {
     zlpMeasurementLayer?: IArguments[];
     [key: `ga-disable-${string}`]: boolean;
@@ -65,11 +66,11 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
     const path = getPath();
     if (!path || !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(path)) return null;
     const query = new URLSearchParams(doc.location.search);
-    const requested = query.get('lang');
-    const locale = doc.documentElement.lang.toLowerCase().split('-')[0];
-    const language = [requested, locale].find(l => l === 'en' || l === 'zh' || l === 'es') ?? 'es';
+    const routeLocale = resolvedLocale?.();
+    const locale = (routeLocale?.language || doc.documentElement.lang).toLowerCase().split(/[-_]/)[0];
+    const language = locale === 'en' || locale === 'zh' ? locale : 'es';
     return {
-      page_location: doc.location.origin + path + (language === 'es' ? '' : '?lang=' + language),
+      page_location: doc.location.origin + path + (routeLocale?.fixed || language === 'es' ? '' : '?lang=' + language),
       page_title: path === '/' ? 'Inicio' : path.slice(1).replace(/[-/]/g, ' '),
       language,
       ...referral(doc),
@@ -137,14 +138,14 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
       allowed = true;
       page();
     },
-    revoke(): void {
+    revoke(reason: 'withdrawal' | 'disconnect' = 'withdrawal'): void {
       if (!valid || !target) return;
       allowed = false;
       current = '';
       target[disabled] = true;
-      if (layer && loaded) {
+      if (layer && loaded && reason === 'withdrawal') {
         tag('consent', 'update', { ...deniedAds, analytics_storage: 'denied' });
-      } else if (layer) {
+      } else if (layer && !loaded) {
         // Discard all unprocessed commands if consent is withdrawn while the script is loading.
         layer.length = 0;
         script?.remove();
@@ -152,6 +153,8 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
         if (target.zlpMeasurementLayer === layer) delete target.zlpMeasurementLayer;
         layer = undefined;
       }
+      // A shell teardown pauses delivery without changing the visitor's cookie choice.
+      if (reason === 'disconnect') return;
       for (const key of ['_ga', '_ga_' + measurementId.slice(2)]) {
         try {
           doc.cookie = key + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
