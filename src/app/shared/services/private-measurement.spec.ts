@@ -55,6 +55,25 @@ describe('consent-only site measurement', () => {
     for (const command of events()) expect(command[2]).toEqual(jasmine.objectContaining({ send_to: id }));
   });
 
+  it('sends the five fixed calculator names with exactly the filtered page context', () => {
+    const { local, location, measure, events } = setup();
+    const names = ['calculator_view', 'calculator_start', 'calculator_complete',
+      'calculator_result_view', 'calculator_whatsapp_click'] as const;
+    location.search = '?amount=untrusted&year=untrusted&contact=untrusted';
+    location.hash = 'untrusted';
+    for (const name of names) measure.record(name);
+    measure.grant();
+    local.scripts[0].dispatchEvent(new Event('load'));
+    for (const name of names) measure.record(name);
+    measure.record('calculator_untrusted' as 'calculator_start');
+    expect(events().map(row => row[1])).toEqual(['page_view', ...names]);
+    expect(JSON.stringify(events())).not.toContain('untrusted');
+    for (const row of events().slice(1)) expect(row[2]).toEqual(events()[0][2]);
+    measure.revoke();
+    for (const name of names) measure.record(name);
+    expect(events().length).toBe(6);
+  });
+
   it('deduplicates consecutive views by public path and selected language, including back navigation', () => {
     const { local, location, measure, events } = setup();
     local.documentElement.lang = 'es-MX';
