@@ -56,6 +56,26 @@ describe('QA pointer shield', () => {
     expect(JSON.stringify(pointer.pin())).not.toMatch(/unregistered|synthetic/);
   });
 
+  it('covers late content in a fixed-height body and blocks activation before repaint', async () => {
+    const { fixture } = mount();
+    const host = fixture.nativeElement as HTMLElement;
+    const height = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight) + 700;
+    const card = document.createElement('button');
+    document.body.append(card);
+    try {
+      spyOnProperty(document.body, 'scrollHeight', 'get').and.returnValue(height);
+      card.dispatchEvent(new Event('load'));
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      expect(host.style.height).toBe(height + 'px');
+      const click = () => card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(click()).toBeFalse();
+      fixture.destroy();
+      expect(click()).toBeTrue();
+    } finally {
+      card.remove();
+    }
+  });
+
   it('ignores drags, cancelled gestures and clicks without a corresponding pointer', () => {
     const { down, pick, shield, pointer } = mount();
     pick();

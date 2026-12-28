@@ -40,17 +40,25 @@ export class QaPointerComponent {
     afterNextRender(() => {
       const win = this.doc.defaultView!;
       // A fixed overlay bypasses nested body scrolling on touch devices. Stretch
-      // the shield once in the page's own scroll space, leaving the tools fixed.
+      // the shield in the page's own scroll space, leaving the tools fixed.
       const fit = () => {
         const host = this.host.nativeElement;
         host.style.height = '0px';
         host.style.height = this.documentBox().height + 'px';
       };
       fit();
+      // Both html and body can be fixed-height scroll containers. Their resize
+      // observers alone cannot see late content extending the scrollable area.
+      const grow = () => {
+        const host = this.host.nativeElement;
+        const height = this.documentBox().height;
+        if (height > parseInt(host.style.height, 10)) host.style.height = height + 'px';
+      };
       const refresh = () => {
         if (this.frame) return;
         this.frame = win.requestAnimationFrame(() => {
           this.frame = 0;
+          grow();
           this.draw();
         });
       };
@@ -61,6 +69,17 @@ export class QaPointerComponent {
       const signal = events.signal;
       win.addEventListener('scroll', refresh, { passive: true, capture: true, signal });
       win.addEventListener('resize', refresh, { signal });
+      this.doc.addEventListener('load', refresh, { capture: true, signal });
+      // Swallow any stray activation during layout shifts before the next paint.
+      const block = (event: Event) => {
+        if (event.composedPath().includes(this.host.nativeElement)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        grow();
+      };
+      for (const type of ['pointerdown', 'click', 'auxclick', 'submit']) {
+        this.doc.addEventListener(type, block, { capture: true, signal });
+      }
       win.addEventListener('keydown', e => this.keyboard(e), { capture: true, signal });
       destroy.onDestroy(() => {
         events.abort();
