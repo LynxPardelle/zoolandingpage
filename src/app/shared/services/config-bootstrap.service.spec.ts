@@ -176,6 +176,24 @@ describe('ConfigBootstrapService', () => {
         });
     };
 
+    it('renders matching structured data at bootstrap while preserving defaults for language changes', async () => {
+        mockSuccessfulBootstrapPayloads();
+        const entries = [{ '@type': 'WebSite', name: 'Inicio' }];
+        const english = [{ '@type': 'WebSite', name: 'Home' }];
+        const structuredData = { entries, entriesByLanguage: { en: english, zh: [] } };
+        source.loadPageConfig.and.resolveTo({
+            version: 1, domain: 'zoolandingpage.com.mx', pageId: 'blog', rootIds: ['blogRoot'], structuredData,
+        });
+        const apply = spyOn(TestBed.inject(StructuredDataService), 'applyEntries').and.callThrough();
+        for (const [lang, expected] of [['en-US', english], ['zh', []], ['es', entries]] as const) {
+            language.currentLanguage.and.returnValue(lang);
+            await service.load({ domain: 'zoolandingpage.com.mx', pageId: 'blog', lang });
+            expect(apply).toHaveBeenCalledWith(expected, 'sd:bootstrap');
+            expect(store.structuredData()).toEqual(structuredData);
+            apply.calls.reset();
+        }
+    });
+
     const createContentHubSiteConfig = (): TDraftSiteConfigPayload => ({
         ...createSiteConfig(),
         site: {
@@ -791,6 +809,10 @@ describe('ConfigBootstrapService', () => {
             },
             structuredData: {
                 entries: [{ '@context': 'https://schema.org', '@type': 'WebPage' }],
+                entriesByLanguage: { es: [
+                    { '@type': 'WebPage', name: 'Página' },
+                    { '@type': 'BlogPosting', headline: 'Obsolete' },
+                ] },
             },
         });
 
@@ -819,6 +841,8 @@ describe('ConfigBootstrapService', () => {
                 image: 'https://assets.zoolandingpage.com.mx/zoolandingpage.com.mx/shared/seo-images/zoolandingpage-zoositioweb-default-logo-card.jpg',
             }),
         }));
+        expect(store.structuredData()?.entries).toContain(jasmine.objectContaining({ name: 'Página' }));
+        expect(store.structuredData()?.entries.filter(entry => entry['@type'] === 'BlogPosting').length).toBe(1);
         expect(store.structuredData()?.entries).toContain(jasmine.objectContaining({
             '@type': 'BlogPosting',
             headline: 'Web Article',

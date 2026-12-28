@@ -14,6 +14,7 @@ import { ProtectedOriginService } from './protected-origin.service';
 import {isFixedJournal, journalAlternatePaths} from '../utility/content-hub/fixed-journal-public';
 import { resolveSharedContentHubArticleSeo } from '../utility/content-hub/shared-blog-canonical';
 import { buildPaginationCanonicalUrl } from '../utility/pagination-canonical.utility';
+import { localizedAlternateUrl } from '../utility/localized-alternate.utility';
 
 const AD_CANONICAL_QUERY_PARAMS = new Set([
     'gclid',
@@ -468,7 +469,7 @@ export class SeoMetadataService {
         }
 
         const fixedSiblings = this.resolveFixedLanguageSiblings();
-        if (fixedSiblings.length > 1) {
+        if (fixedSiblings.length > 0) {
             fixedSiblings.forEach((route) => {
                 this.appendHreflangLink(head, route.language, this.routeUrl(canonicalUrl, route.path));
             });
@@ -483,10 +484,16 @@ export class SeoMetadataService {
         }
 
         const defaultLanguage = this.resolveDefaultLanguage(activeLang, languages);
+        const hrefFor = (language: string) => {
+            const mapped = !seo?.paginationCanonical && localizedAlternateUrl(seo?.canonical, language, canonicalUrl);
+            return mapped
+                ? this.resolveEffectiveCanonicalUrl(mapped, canonicalUrl, this.runtimeConfig.seoDefaults())
+                : this.withLangParam(canonicalUrl, language);
+        };
         languages.forEach((language) => {
-            this.appendHreflangLink(head, language, this.withLangParam(canonicalUrl, language));
+            this.appendHreflangLink(head, language, hrefFor(language));
         });
-        this.appendHreflangLink(head, 'x-default', this.withLangParam(canonicalUrl, defaultLanguage));
+        this.appendHreflangLink(head, 'x-default', hrefFor(defaultLanguage));
     }
 
     private resolveFixedLanguageSiblings(): readonly { readonly path: string; readonly pageId: string; readonly language: string }[] {

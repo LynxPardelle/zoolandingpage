@@ -8,6 +8,7 @@ import { ConfigStoreService } from "@/app/shared/services/config-store.service";
 import { ConfigurationsOrchestratorService } from "@/app/shared/services/configurations-orchestrator";
 import { SeoMetadataService } from "@/app/shared/services/seo-metadata.service";
 import { StructuredDataService } from "@/app/shared/services/structured-data.service";
+import { resolveStructuredDataEntries } from "@/app/shared/utility/structured-data.utility";
 import { AsyncPipe, isPlatformBrowser } from '@angular/common';
 import {
   afterNextRender,
@@ -221,7 +222,7 @@ export class AppShellComponent {
     });
 
     effect(() => {
-      const structuredDataEntries = this.configStore.structuredData()?.entries;
+      const structuredDataEntries = resolveStructuredDataEntries(this.configStore.structuredData(), this._lang.currentLanguage());
 
       if (this.shouldDeferHeadUpdatesForProtectedSsrShell()) {
         return;
@@ -316,7 +317,7 @@ export class AppShellComponent {
     this.host.nativeElement.removeAttribute('data-zlp-protected-shell');
     this.host.nativeElement.removeAttribute('data-zlp-not-found-shell');
     this.seo.apply(this._lang.currentLanguage(), this.configStore.seo());
-    this.structuredData.applyEntries(this.configStore.structuredData()?.entries, 'sd:bootstrap');
+    this.structuredData.applyEntries(resolveStructuredDataEntries(this.configStore.structuredData(), this._lang.currentLanguage()), 'sd:bootstrap');
   }
 
   private shouldDeferHeadUpdatesForProtectedSsrShell(): boolean {

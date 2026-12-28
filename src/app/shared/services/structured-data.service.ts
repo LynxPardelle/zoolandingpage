@@ -11,6 +11,14 @@ export class StructuredDataService {
   private inserted = new Map<string, HTMLScriptElement>();
 
   applyEntries(entries: readonly unknown[] | null | undefined, keyPrefix = 'sd:bootstrap'): boolean {
+    // Adopt server scripts once the payload arrives, including any excess entries from another locale.
+    if (Array.isArray(entries) && !this.inserted.has(`${ keyPrefix }:0`) && this.doc?.head) {
+      this.doc.head.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"][data-zlp-structured-data-key]')
+        .forEach(script => {
+          const key = script.getAttribute('data-zlp-structured-data-key');
+          if (key?.startsWith(`${ keyPrefix }:`)) this.inserted.set(key, script);
+        });
+    }
     if (!Array.isArray(entries) || entries.length === 0) {
       this.removeEntries(keyPrefix);
       return false;

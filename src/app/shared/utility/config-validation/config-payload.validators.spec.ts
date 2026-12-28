@@ -4079,6 +4079,14 @@ describe('config-payload.validators', () => {
         expect(isStructuredDataPayload(valid)).toBeTrue();
     });
 
+    it('validates language overrides as lists of JSON-LD objects, including an explicit empty override', () => {
+        const entries = [{ '@type': 'WebPage' }];
+        expect(isStructuredDataPayload({ entries, entriesByLanguage: { 'en-US': entries, zh: [] } })).toBeTrue();
+        for (const entriesByLanguage of [[], null, { en: [null] }, { en: [{}, 'text'] }, { 'bad.locale': entries }]) {
+            expect(isStructuredDataPayload({ entries, entriesByLanguage })).toBeFalse();
+        }
+    });
+
     it('validates analytics config payloads', () => {
         const valid = {
             version: 1,

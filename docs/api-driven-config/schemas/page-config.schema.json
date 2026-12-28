@@ -20,11 +20,17 @@
       "pattern": "^https://fonts\\.googleapis\\.com/css2\\?(?=[^#\\s]*family=)(?:family=[^&#\\s]+&)*display=swap(?:&family=[^&#\\s]+)*$",
       "not": { "pattern": "[\\u0000-\\u0020\\u007f#]" }
     },
+    "localizedString": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "object", "additionalProperties": { "type": "string" } }
+      ]
+    },
     "seoConfig": {
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
-        "description": { "type": "string" },
+        "title": { "$ref": "#/definitions/localizedString" },
+        "description": { "$ref": "#/definitions/localizedString" },
         "openGraph": {
           "type": "object",
           "additionalProperties": true
@@ -33,7 +39,8 @@
           "type": "object",
           "additionalProperties": true
         },
-        "canonical": { "type": "string" },
+        "canonical": { "$ref": "#/definitions/localizedString" },
+        "robots": { "$ref": "#/definitions/localizedString" },
         "canonicalMode": { "const": "none" },
         "paginationCanonical": { "$ref": "#/definitions/paginationCanonical" }
       },
@@ -49,6 +56,11 @@
             "type": "object",
             "additionalProperties": true
           }
+        },
+        "entriesByLanguage": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$" },
+          "additionalProperties": { "$ref": "#/definitions/structuredDataConfig/properties/entries" }
         }
       },
       "additionalProperties": false

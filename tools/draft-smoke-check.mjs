@@ -183,6 +183,7 @@ async function loadDraftDefinitions(draftsRoot, requestedDomains) {
     definitions.push({
       domain: entry.name,
       defaultPageId: String(siteConfig.defaultPageId ?? 'default').trim() || 'default',
+      notFoundPageId: String(siteConfig.notFoundPageId ?? '').trim(),
       managedAlias: Array.isArray(siteConfig.aliases)
         ? siteConfig.aliases.find(alias => String(alias).trim().toLowerCase().endsWith(MANAGED_ALIAS_SUFFIX)) ?? null
         : null,
@@ -253,10 +254,11 @@ async function resolveBrowserCommand(explicitBrowserPath) {
   throw new Error('Unable to locate a supported Chromium-based browser. Pass --browser-path=... if needed.');
 }
 
-async function inspectPage(context, targetUrl, timeoutMs) {
+async function inspectPage(context, targetUrl, timeoutMs, declaredNotFoundRoute) {
   const page = await context.newPage();
   const consoleErrors = [];
   const pageErrors = [];
+  let pendingDocument404 = '';
 
   const recordFinding = (collection, value) => {
     const normalized = sanitizeBrowserFinding(value);
@@ -267,13 +269,21 @@ async function inspectPage(context, targetUrl, timeoutMs) {
 
   page.on('console', message => {
     if (message.type() === 'error' && !isExpectedBrowserConsoleError(message, page.url())) {
+      // Chromium can log the document error before goto resolves. Defer only one exact
+      // network message, before deduplication, so even identical subresource failures survive.
+      if (declaredNotFoundRoute && !pendingDocument404 && new URL(targetUrl).pathname === '/404'
+          && message.location()?.url === targetUrl && message.args().length === 0
+          && /^Failed to load resource: the server responded with a status of 404 \((?:Not Found)?\)$/.test(message.text())) {
+        pendingDocument404 = message.text();
+        return;
+      }
       recordFinding(consoleErrors, message.text());
     }
   });
   page.on('pageerror', error => recordFinding(pageErrors, error instanceof Error ? error.message : error));
 
   try {
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    const navigation = await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
     await page.waitForFunction(
       () => {
         const title = document.title?.trim() || '';
@@ -284,6 +294,9 @@ async function inspectPage(context, targetUrl, timeoutMs) {
       { timeout: timeoutMs }
     );
     await page.waitForTimeout(500);
+    if (pendingDocument404 && (navigation?.status() !== 404 || navigation.url() !== targetUrl)) {
+      recordFinding(consoleErrors, pendingDocument404);
+    }
 
     const summary = await page.evaluate(({ consoleErrors, pageErrors, maxBrowserFindings }) => {
       const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
@@ -412,12 +425,12 @@ function formatInspectionError(error) {
   return sanitizeBrowserFinding(error instanceof Error ? error.message : error) || 'Unknown browser inspection error.';
 }
 
-async function inspectPageWithRetries(context, targetUrl, timeoutMs, attempts = 3) {
+async function inspectPageWithRetries(context, targetUrl, timeoutMs, attempts = 3, declaredNotFoundRoute = false) {
   let lastError = null;
 
   for (let index = 0; index < attempts; index += 1) {
     try {
-      return await inspectPage(context, targetUrl, timeoutMs);
+      return await inspectPage(context, targetUrl, timeoutMs, declaredNotFoundRoute);
     } catch (error) {
       lastError = error;
       if (index === attempts - 1) {
@@ -756,13 +769,14 @@ async function createBrowserInspector(browser, viewports) {
   }
 
   return {
-    async inspectPageSummary({ viewportId, targetUrl, timeoutMs, attempts }) {
+    async inspectPageSummary({ viewportId, targetUrl, timeoutMs, attempts, route, definition }) {
       const context = contexts.get(viewportId);
       if (!context) {
         throw new Error(`Unknown viewport id: ${viewportId}`);
       }
 
-      return inspectPageWithRetries(context, targetUrl, timeoutMs, attempts);
+      const declaredNotFoundRoute = route.path === '/404' && route.pageId === definition.notFoundPageId;
+      return inspectPageWithRetries(context, targetUrl, timeoutMs, attempts, declaredNotFoundRoute);
     },
     async close() {
       for (const context of contexts.values()) {
