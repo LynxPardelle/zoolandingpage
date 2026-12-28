@@ -2,6 +2,7 @@ import { environment as local } from '@/environments/environment';
 import { environment as hosted } from '@/environments/environment.testing';
 import { environment as production } from '@/environments/environment.prod';
 import { previewLink, reportDestination, requestedPreview, resolveQaContext } from './qa-context';
+import { pinLocation, placePin, readPin, validPin } from './qa-pin';
 
 describe('Development QA context', () => {
   const qaPreview = local.qaPreview;
@@ -65,6 +66,62 @@ describe('Hosted QA preview', () => {
     ],
   };
   const site = { domain: preview.domain, routes: preview.pages };
+  const base = preview.origin + '/?draftDomain=example.test&qa=send';
+  const page = { ...preview.pages[0], targets: [{ id: 'buy', type: 'button' as const, label: 'Comprar' }] };
+  const current = { domain: preview.domain, pageId: page.pageId };
+  const pin = { target: 'buy', x: 0, y: 10000, width: 120, height: 44 };
+
+  it('normalizes the complete document including the scrolled portion', () => {
+    const box = { left: -100, top: -2000, width: 800, height: 10000 };
+    const point = placePin('page', box, 300, 500)!;
+    expect(point).toEqual({ target: 'page', x: 5000, y: 2500, width: 800, height: 10000 });
+    expect(pinLocation(point, box)).toEqual({ x: 300, y: 500 });
+    expect(pinLocation(point, { ...box, top: 0, height: 2000 })).toEqual({ x: 300, y: 500 });
+  });
+
+  it('uses the selected control bounds without clipping either edge', () => {
+    const box = { left: 300, top: 230, width: 120, height: 44 };
+    expect(placePin('buy', box, 300, 274)).toEqual(pin);
+    expect(placePin('buy', box, 420, 230)).toEqual({ ...pin, x: 10000, y: 0 });
+    expect(placePin('buy', box, 200, 230)).toBeNull();
+    expect(placePin('buy', { ...box, width: 0 }, 300, 250)).toBeNull();
+  });
+
+  it('does not add coordinates to list selections or trust foreign or partial inputs', () => {
+    const url = preview.portal + '?project=another-project&page=home&target=buy&width=390';
+    const ctx = { preview, page, pin };
+    expect(reportDestination(ctx, 'buy', 390)).toBe(url);
+    expect(reportDestination(ctx, 'buy', 390, pin)).toBe(url + '&pinX=0&pinY=10000&pinWidth=120&pinHeight=44');
+    expect(reportDestination(ctx, 'page', 390, pin)).toBeNull();
+    expect(reportDestination(ctx, 'other', 390, { ...pin, target: 'other' })).toBeNull();
+    for (const change of [
+      { x: -1 }, { x: 0.1 }, { y: 10001 }, { height: 0 }, { height: 200001 }, { width: 0 },
+      { width: 10001 }, { x: Number.NaN }, { y: Infinity }, { target: 'buy&x=' },
+    ]) {
+      expect(validPin({ ...pin, ...change })).toBeFalse();
+      expect(reportDestination(ctx, 'buy', 390, { ...pin, ...change })).toBeNull();
+    }
+  });
+
+  it('restores only a known board control or the page on the verified testing host', () => {
+    const context = (hash: string) => resolveQaContext(hosted, new URL(base + hash), site, current, { ...preview, pages: [page] });
+    expect(context('#pin=buy,0,10000,120,44')?.pin).toEqual(pin);
+    expect(context('#pin=page,0,10000,10000,200000')?.pin?.target).toBe('page');
+    expect(context('#pin=unknown,0,10000,120,44')).toBeNull();
+    expect(requestedPreview(production, new URL(base + '#pin=page,0,0,1,1'))).toBeNull();
+    expect(requestedPreview(hosted, new URL(base.replace('&qa=send', '') + '#pin=page,0,0,1,1'))).toBeNull();
+  });
+
+  it('rejects fragments with surplus data, alternate encodings, leading zeros or illegal ranges', () => {
+    for (const hash of [
+      '#', '#other', '#pin=x,1,2,3', '#pin=x,01,2,3,4', '#pin=x,1,2,3,4&private',
+      '#pin=page,-1,1,1,1', '#pin=page,0,0,0,1', '#pin=page,0,0,10001,1',
+      '#pin=page,10001,0,1,1', '#pin=buy%2C0,0,1,1', '#pin=x,1,2,3,4,5', '#pin=page,0,0,1,200001',
+    ]) {
+      expect(readPin(hash)).toBeNull();
+      expect(requestedPreview(hosted, new URL(base + hash))).withContext(hash).toBeNull();
+    }
+  });
 
   for (const page of preview.pages) {
     it('preserves the selected route on entering and leaving ' + page.alias, () => {

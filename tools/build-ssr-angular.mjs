@@ -15,7 +15,7 @@ export function releaseConfiguration({ DEPLOY_ENV: stage, GITHUB_REF: ref }) {
 }
 
 export function verifyPreviewBoundary(root, testing) {
-  const markers = ['qa-test.zooberiahsystems.com', '/api/landing', 'app-qa-launcher', 'qa=send'];
+  const markers = ['qa-test.zooberiahsystems.com', '/api/landing', 'app-qa-launcher', 'app-qa-pointer', 'pinHeight', 'qa=send'];
   for (const folder of ['browser', 'server']) {
     const found = new Set();
     const dir = resolve(root, folder);

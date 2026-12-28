@@ -71,7 +71,16 @@ dialog {
 
 dialog::backdrop { background: #08192455; }
 
-:host:has(dialog[open]) .tools { visibility: hidden; }
+:host:has(dialog[open]) .tools, .inactive { visibility: hidden; }
+.point {
+  width: 100%;
+  justify-content: center;
+  background: #e3f8f1;
+  color: #05584f;
+  border: 1px solid #087c6f;
+  font-weight: 700;
+}
+.method { margin: .7rem 0 .4rem; }
 
 header {
   display: flex;
