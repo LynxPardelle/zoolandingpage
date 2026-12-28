@@ -1,6 +1,30 @@
+export type TQaTarget = {
+    readonly id: string;
+    readonly label: string;
+    readonly type: 'text' | 'link' | 'button' | 'interaction-scope';
+};
+
+export type TQaPage = {
+    readonly path: string;
+    readonly pageId: string;
+    readonly alias: string;
+    readonly label: string;
+    readonly targets: readonly TQaTarget[];
+};
+
+export type TQaPreview = {
+    readonly mode: 'local' | 'testing';
+    readonly origin: string;
+    readonly portal: string;
+    readonly domain: string;
+    readonly project: string;
+    readonly pages: readonly TQaPage[];
+};
+
 export type TEnvironment = {
     readonly production: boolean;
     readonly development: boolean;
+    readonly qaPreview?: TQaPreview;
     readonly apiUrl: string;
     readonly apiProxyUrl?: string;
     readonly apiProxyTestUrl?: string;

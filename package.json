@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "node ./node_modules/@angular/cli/bin/ng.js",
     "start": "node ./node_modules/@angular/cli/bin/ng.js serve",
+    "start:qa": "node ./node_modules/@angular/cli/bin/ng.js serve --host 127.0.0.1 --port 4331 --no-hmr --no-prebundle --no-watch --no-live-reload",
     "start:local-auth": "node ./node_modules/@angular/cli/bin/ng.js serve --host 127.0.0.1 --port 4202 --proxy-config proxy.local-auth.json",
     "start:logged": "node tools/run-with-logs.mjs --name ng-serve -- npm run start",
     "angora:build-local": "npm --prefix ../ngx-angora-css run build:ngx_angora_css_lib",
@@ -16,7 +17,7 @@
     "serve:ssr:zoolandingpage": "node dist/zoolandingpage/server/server.mjs",
     "serve:ssr": "npm run serve:ssr:zoolandingpage",
     "serve:ssr:logged": "node tools/run-with-logs.mjs --name ssr -- npm run serve:ssr:zoolandingpage",
-    "package:ssr:lambda": "npm run build && node tools/prepare-thn-admin-artifact.mjs && node tools/package-ssr-lambda.mjs",
+    "package:ssr:lambda": "node tools/build-ssr-angular.mjs && node tools/prepare-thn-admin-artifact.mjs && node tools/package-ssr-lambda.mjs",
     "perf:baseline": "node tools/perf-baseline.mjs",
     "knowledge:check": "node tools/knowledge-check.mjs",
     "config:pack": "node tools/config-draft-sync.mjs pack",
