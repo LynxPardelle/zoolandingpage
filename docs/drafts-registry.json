@@ -431,6 +431,13 @@
       "githubUrl": "https://github.com/Toydrum/draft-catvelvet-zoolandingpage-com-mx.git",
       "localPath": "drafts/catvelvet.zoolandingpage.com.mx",
       "deploymentEnvironments": ["test"]
+    },
+    {
+      "domain": "taller-piloto.zoolandingpage.com.mx",
+      "repo": "draft-taller-piloto-zoolandingpage-com-mx",
+      "githubUrl": "https://github.com/LynxPardelle/draft-taller-piloto-zoolandingpage-com-mx.git",
+      "localPath": "drafts/taller-piloto.zoolandingpage.com.mx",
+      "deploymentEnvironments": ["test"]
     }
   ]
 }
