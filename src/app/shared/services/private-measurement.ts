@@ -38,6 +38,9 @@ const deniedAds = {
   ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied',
 };
 
+// A route can dispose the controller while its loaded script remains in this document.
+const loadedTags = new WeakMap<Document, { measurementId: string; layer: IArguments[] }>();
+
 /** getPath must return an exact public catalog route, or an empty string to opt the current page out. */
 export function createPrivateMeasurement(doc: Document, measurementId: string, getPath: () => string) {
   const target = doc.defaultView as (Window & {
@@ -81,13 +84,19 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
       return;
     }
     if (current === safe.page_location) return;
+    if (!layer && target.zlpMeasurementLayer) {
+      const owner = loadedTags.get(doc);
+      if (owner?.measurementId !== measurementId || owner.layer !== target.zlpMeasurementLayer) return;
+      layer = owner.layer;
+      loaded = true;
+    }
     if (!layer) {
-      // Never take over another tag or replay events that were queued before opt-in.
-      if (target.zlpMeasurementLayer) return;
       layer = target.zlpMeasurementLayer = [];
       target[disabled] = false;
       tag('consent', 'default', { ...deniedAds, analytics_storage: 'granted' });
       tag('set', 'ads_data_redaction', true);
+      // Suppress automatic page views before the tag can infer a raw location.
+      tag('set', { ...safe, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
       tag('js', new Date());
       tag('config', measurementId, {
         ...safe, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
@@ -98,17 +107,25 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
       request.async = true;
       request.referrerPolicy = 'no-referrer';
       request.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId + '&l=zlpMeasurementLayer';
-      request.onload = () => { if (request === script) loaded = true; };
+      request.onload = () => {
+        if (request !== script || !layer || target.zlpMeasurementLayer !== layer) return;
+        loaded = true;
+        loadedTags.set(doc, { measurementId, layer });
+      };
       request.onerror = () => {
         if (request !== script) return;
         request.remove();
         script = undefined;
         loaded = false;
         current = '';
-        delete target.zlpMeasurementLayer;
+        if (target.zlpMeasurementLayer === layer) delete target.zlpMeasurementLayer;
         layer = undefined;
       };
       doc.head.appendChild(request);
+    } else if (!current && loaded) {
+      if (target.zlpMeasurementLayer !== layer) return;
+      target[disabled] = false;
+      tag('consent', 'update', { ...deniedAds, analytics_storage: 'granted' });
     }
     current = safe.page_location;
     tag('event', 'page_view', { ...safe, send_to: measurementId });
@@ -118,10 +135,6 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
     grant(): void {
       if (!valid || !target || allowed) return;
       allowed = true;
-      if (layer) {
-        target[disabled] = false;
-        tag('consent', 'update', { ...deniedAds, analytics_storage: 'granted' });
-      }
       page();
     },
     revoke(): void {
@@ -136,7 +149,7 @@ export function createPrivateMeasurement(doc: Document, measurementId: string, g
         layer.length = 0;
         script?.remove();
         script = undefined;
-        delete target.zlpMeasurementLayer;
+        if (target.zlpMeasurementLayer === layer) delete target.zlpMeasurementLayer;
         layer = undefined;
       }
       for (const key of ['_ga', '_ga_' + measurementId.slice(2)]) {
