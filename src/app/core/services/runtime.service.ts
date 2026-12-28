@@ -77,6 +77,7 @@ export class RuntimeService {
     private hasRequestedInitialBootstrap = false;
     private initializeId = 0;
     private initialPageViewTracked = false;
+    private measurement?: { update(language: string): void; dispose(): void };
     private postBootstrapBrowserWorkId = 0;
     private renderedCssUpdateId = 0;
     private renderedCssUpdateScheduled = false;
@@ -144,6 +145,8 @@ export class RuntimeService {
             this.hasRequestedInitialBootstrap = false;
         }
         this.analytics.stopPageEngagementTracking();
+        this.measurement?.dispose();
+        this.measurement = undefined;
         this.runtimeDataSources.stop();
         this.combosService.stopCssRuntime();
         this.postBootstrapBrowserWorkId++;
@@ -461,6 +464,20 @@ export class RuntimeService {
 
             if (this.isBrowser) {
                 this.installRenderedDraft(domain, pageId, componentsPayload, rootIds, modalRootIds);
+                const site = this.configStore.siteConfig();
+                if (site?.runtime?.consentMeasurement && context.originRole !== 'protected-admin'
+                    && !this.isProtectedRoute(context.route)) {
+                    const language = context.route?.language || lang || document.documentElement.lang;
+                    const calendar = this.configStore.variables()?.variables.ctaTargets?.['calendlyUrl'] ?? '';
+                    void import('@/app/shared/services/consented-site').then(({ startSiteMeasurement }) => {
+                        if (this.initializeId !== initializeId) return;
+                        this.measurement ??= startSiteMeasurement(document, site, calendar, window.location.origin);
+                        this.measurement.update(language);
+                    }).catch(() => { /* Native links remain usable if the optional bundle fails. */ });
+                } else if (this.measurement) {
+                    this.measurement.dispose();
+                    this.measurement = undefined;
+                }
                 await this.articleDesk.start(context);
                 void this.startRuntimeDataSources(domain, pageId, dataSources, context.routeParams);
             } else {

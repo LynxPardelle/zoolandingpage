@@ -108,6 +108,7 @@ const ALLOWED_DRAFT_RUNTIME_CONFIG_KEYS = new Set([
     'localStorage',
     'features',
     'analytics',
+    'consentMeasurement',
     'navigation',
     'auth',
     'authRemote',
@@ -1775,6 +1776,14 @@ const isDraftSiteRuntimeConfig = (value: unknown): value is TDraftSiteRuntimeCon
     if (value['localStorage'] !== undefined && !isDraftLocalStorageRuntimeConfig(value['localStorage'])) return false;
     if (value['features'] !== undefined && !isDraftFeatureRuntimeConfig(value['features'])) return false;
     if (value['analytics'] !== undefined && !isDraftAnalyticsRuntimeConfig(value['analytics'])) return false;
+    if (value['consentMeasurement'] !== undefined) {
+        const entry = value['consentMeasurement'];
+        const analytics = value['analytics'];
+        if (!isRecord(analytics) || analytics['enabled'] !== false || analytics['googleTag'] !== undefined
+            || !isRecord(entry) || !hasOnlyKnownKeys(entry, new Set(['measurementId', 'privacyPath']))
+            || typeof entry['measurementId'] !== 'string' || !/^G-[A-Z0-9]{4,20}$/.test(entry['measurementId'])
+            || typeof entry['privacyPath'] !== 'string' || !/^\/[a-z0-9-]+$/.test(entry['privacyPath'])) return false;
+    }
     if (value['navigation'] !== undefined && !isDraftNavigationRuntimeConfig(value['navigation'])) return false;
     if (value['auth'] !== undefined && !isDraftAuthRuntimeConfig(value['auth'])) return false;
     if (value['authRemote'] !== undefined && !isDraftAuthRemoteRuntimeConfig(value['authRemote'])) return false;

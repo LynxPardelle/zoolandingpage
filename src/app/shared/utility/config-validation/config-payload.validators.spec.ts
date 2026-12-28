@@ -318,6 +318,21 @@ describe('config-payload.validators', () => {
         expect(isDraftSiteConfigPayload(invalid)).toBeFalse();
     });
 
+    it('requires one isolated consent destination and a local privacy path', () => {
+        const site = { version: 1, domain: TEST_DOMAIN, site: minimalSiteConfig(),
+            routes: [{ path: '/', pageId: 'default' }, { path: '/privacy', pageId: 'privacy' }] };
+        const consentMeasurement = { measurementId: 'G-TEST000001', privacyPath: '/privacy' };
+        const analytics = { enabled: false };
+        const check = (runtime: unknown) => isDraftSiteConfigPayload({ ...site, runtime });
+        expect(check({ analytics, consentMeasurement })).toBeTrue();
+        expect(check({ consentMeasurement })).toBeFalse();
+        expect(check({ consentMeasurement, analytics: { enabled: true } })).toBeFalse();
+        expect(check({ consentMeasurement, analytics: { enabled: false, googleTag: {} } })).toBeFalse();
+        for (const extra of [{ measurementId: 'AW-12345' }, { privacyPath: '//external.test' }, { arbitrary: true }]) {
+            expect(check({ analytics, consentMeasurement: { ...consentMeasurement, ...extra } })).toBeFalse();
+        }
+    });
+
     it('accepts configurable draft not-found page ids in site-config payloads', () => {
         const valid = {
             version: 1,
