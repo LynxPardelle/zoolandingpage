@@ -15,6 +15,7 @@ import { ValueOrchestrator } from '../../services/value-orchestrator';
 import { GenericInputComponent } from '../generic-input/generic-input.component';
 import type { TGenericComponent } from '../wrapper-orchestrator/wrapper-orchestrator.types';
 import { InteractionScopeComponent } from './interaction-scope.component';
+import { watchCalculators } from '../../services/calculator-measurement';
 
 @Component({
   selector: 'wrapper-orchestrator',
@@ -103,6 +104,41 @@ describe('InteractionScopeComponent', () => {
       .compileComponents();
 
     fixture = TestBed.createComponent(InteractionScopeComponent);
+  });
+
+  it('signals custom choices and unfinished resets only for a watched calculator', () => {
+    componentsById = {
+      choice: { id: 'choice', type: 'input', config: {
+        fieldId: 'choice', controlType: 'select', options: [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }],
+      } },
+      group: { id: 'group', type: 'input', config: {
+        fieldId: 'group', controlType: 'button-group', options: [{ label: 'C', value: 'c' }],
+      } },
+    };
+    fixture.componentRef.setInput('config', {
+      scopeId: 'example', tag: 'form', classes: 'measure-calculator', components: ['choice', 'group'],
+    });
+    fixture.detectChanges();
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    const [select, group] = fixture.debugElement.queryAll(By.directive(GenericInputComponent))
+      .map(el => el.componentInstance as GenericInputComponent);
+    const stages: string[] = [];
+    const watcher = watchCalculators(document, name => stages.push(name));
+    try {
+      select.onDropdownSelect({ id: 'a', value: 'a', label: 'A' });
+      select.onDropdownSelect({ id: 'b', value: 'b', label: 'B' });
+      expect(stages).toEqual(['calculator_start']);
+      fixture.componentInstance.hostContext().resetInteractionScope?.();
+      group.onButtonGroupSelect({ label: 'C', value: 'c' });
+      form.reset();
+      select.onDropdownSelect({ id: 'a', value: 'a', label: 'A' });
+      expect(stages).toEqual(['calculator_start', 'calculator_start', 'calculator_start']);
+    } finally {
+      watcher.dispose();
+    }
+    form.reset();
+    select.onDropdownSelect({ id: 'b', value: 'b', label: 'B' });
+    expect(stages.length).toBe(3);
   });
 
   it('preserves native validation by default and opts into custom validation for exact decimal submissions', () => {

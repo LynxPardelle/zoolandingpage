@@ -1,4 +1,5 @@
 import type { CalculatorAction } from './private-measurement';
+import { observeFormInteractions } from '../utility/form-interactions';
 
 type RecordStage = (stage: CalculatorAction) => void;
 const selector = 'form.measure-calculator';
@@ -39,18 +40,28 @@ function watchForm(form: HTMLFormElement, record: RecordStage) {
     if (!viewed) visibility?.observe(form);
     if (estimate && !seen) visibility?.observe(estimate);
   };
-  const use = (event: Event) => {
-    if (!event.isTrusted || result || doc.hidden) return;
-    if (event.type === 'submit') submitted = true;
+  const start = (submit: boolean) => {
+    if (result || doc.hidden) return;
+    if (submit) submitted = true;
     if (!started) {
       started = true;
       record('calculator_start');
     }
   };
+  const reset = () => {
+    started = submitted = completed = seen = false;
+  };
+  const use = (event: Event) => {
+    if (event.isTrusted) start(event.type === 'submit');
+  };
+  const stopControls = observeFormInteractions(form, kind => kind === 'reset' ? reset() : start(false));
+  const nativeReset = (event: Event) => {
+    if (!event.defaultPrevented) reset();
+  };
   const refresh = () => {
     const next = form.querySelector('.measure-result');
     if (result && !next) {
-      started = submitted = completed = seen = false;
+      reset();
     } else if (!result && next && submitted) {
       // A valid final submission mounts the result. Invalid and intermediate submits do not.
       completed = true;
@@ -64,6 +75,7 @@ function watchForm(form: HTMLFormElement, record: RecordStage) {
     }
   };
   const events = ['input', 'change', 'submit'];
+  form.addEventListener('reset', nativeReset);
   for (const name of events) form.addEventListener(name, use, true);
   doc.addEventListener('visibilitychange', observe);
   observe();
@@ -71,6 +83,8 @@ function watchForm(form: HTMLFormElement, record: RecordStage) {
     refresh,
     dispose() {
       active = false;
+      stopControls();
+      form.removeEventListener('reset', nativeReset);
       visibility?.disconnect();
       doc.removeEventListener('visibilitychange', observe);
       for (const name of events) form.removeEventListener(name, use, true);
