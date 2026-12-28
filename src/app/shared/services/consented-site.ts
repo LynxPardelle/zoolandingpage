@@ -1,19 +1,20 @@
 import type { TDraftSiteConfigPayload } from '../types/config-payloads.types';
 import { normalizeDraftRoutePath } from '../utility/route-matching/draft-route-matching';
 import { createPrivateMeasurement } from './private-measurement';
+import { watchCalculators } from './calculator-measurement';
 import { setupBookingWidget } from './booking-widget';
 
 const copy = {
   es: {
-    title: 'Cookies de análisis', details: 'Con tu permiso, Google Analytics mide visitas, su origen, clics en WhatsApp y citas en este sitio. Puedes reservar y contactarnos aunque rechaces.',
+    title: 'Cookies de análisis', details: 'Con tu permiso, Google Analytics mide visitas, su origen, el uso de la calculadora sin importes, clics en WhatsApp y citas. Puedes usar el sitio aunque rechaces.',
     privacy: 'Privacidad', yes: 'Aceptar', no: 'Rechazar', settings: 'Cookies', change: 'Cambiar preferencias de cookies',
   },
   en: {
-    title: 'Analytics cookies', details: 'With your permission, Google Analytics measures visits, their sources, WhatsApp clicks and bookings on this site. You can still book and contact us if you decline.',
+    title: 'Analytics cookies', details: 'With your permission, Google Analytics measures visits, their sources, calculator use without amounts, WhatsApp clicks and bookings. You can still use the site if you decline.',
     privacy: 'Privacy', yes: 'Accept', no: 'Decline', settings: 'Cookies', change: 'Change cookie preferences',
   },
   zh: {
-    title: '分析 Cookie', details: '经您同意，Google Analytics 会统计访问量、访客来源、WhatsApp 点击和网站预约。拒绝后仍可预约和联系我们。',
+    title: '分析 Cookie', details: '经您同意，Google Analytics 会统计访问量、访客来源、计算器使用情况（不含金额）、WhatsApp 点击和网站预约。拒绝后仍可正常使用网站。',
     privacy: '隐私说明', yes: '接受', no: '拒绝', settings: 'Cookie 设置', change: '更改 Cookie 设置',
   },
 };
@@ -59,12 +60,19 @@ export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayloa
   const decline = doc.createElement('button');
   const change = doc.createElement('button');
   let choice: string | null = null;
+  let calculators: ReturnType<typeof watchCalculators> | undefined;
   const sync = (value: string | null) => {
     const wasGranted = choice === 'accepted';
     choice = value;
     change.hidden = !(panel.hidden = value === 'accepted' || value === 'declined');
-    if (choice === 'accepted') metrics.grant();
-    else if (wasGranted) metrics.revoke();
+    if (choice === 'accepted') {
+      metrics.grant();
+      calculators ??= watchCalculators(doc, metrics.record);
+    } else if (wasGranted) {
+      calculators?.dispose();
+      calculators = undefined;
+      metrics.revoke();
+    }
   };
   const choose = (value: string) => {
     try { view.localStorage.setItem(key, value); } catch { /* Apply the choice for this document. */ }
@@ -80,6 +88,7 @@ export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayloa
     if (link instanceof view.HTMLAnchorElement && link.protocol === 'https:'
         && ['wa.me', 'api.whatsapp.com', 'web.whatsapp.com'].includes(link.hostname)) {
       metrics.record('whatsapp_click');
+      if (e.isTrusted) calculators?.contact(link);
     }
   };
   if (live) {
@@ -133,6 +142,7 @@ export function startSiteMeasurement(doc: Document, site: TDraftSiteConfigPayloa
       metrics.page();
     },
     dispose() {
+      calculators?.dispose();
       unbind();
       view.removeEventListener('storage', storage);
       doc.removeEventListener('click', click);

@@ -12,6 +12,20 @@ Configure `ctaTargets.calendlyUrl` in the shared variables for an inline booking
 
 Use an HTTPS anchor to `wa.me`, `api.whatsapp.com` or `web.whatsapp.com` for `whatsapp_click`. The event counts clicks on these links after consent. Buttons that open a window programmatically through `openWhatsApp`, `openFaqCtaWhatsApp` or `openFinalCtaWhatsApp` are outside this event's scope. No phone number, message or destination URL goes into the event.
 
+### Optional calculator events
+
+Use these fixed classes only on a public calculator that mounts a new result after a valid final submit and removes it on reset. Keep enhanced measurement off. The controller observes structure and visibility after consent and forwards only fixed event names and the filtered page context.
+
+| Element | Event | Trigger |
+| --- | --- | --- |
+| `form.measure-calculator` | `calculator_view` | At least 10% of the form enters the viewport in a visible tab, once per mount while consent is active. |
+| Same form | `calculator_start` | First user input, change or submission per attempt, including continuing with defaults. Going back retains the attempt. |
+| `.measure-result` inside the form | `calculator_complete` | The result appears after submission. Validation failures and intermediate steps leave it absent. |
+| `.measure-estimate` inside the result | `calculator_result_view` | At least 10% of the estimate enters the visible viewport, once per completed calculation. |
+| `a.measure-contact` inside the result | `calculator_whatsapp_click` | A visitor clicks the result's WhatsApp link. This is a subset of `whatsapp_click`. Count the click once in totals. |
+
+An estimate already present when consent begins does not generate a completion or estimate view. Browsers without IntersectionObserver omit visibility events. Never pass form data, values, labels, result text, contact links or a scope snapshot to analytics.
+
 ## Google tag config
 
 Add Google settings under `site-config.json.runtime.analytics.googleTag`.
