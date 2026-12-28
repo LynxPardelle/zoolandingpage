@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Injector,
   OnInit,
   computed,
@@ -11,6 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { ConfigurationsOrchestratorService } from '../../services/configurations-orchestrator';
+import { notifyFormInteraction } from '../../utility/form-interactions';
 import {
   resolveComponentRootDomId,
   resolveDynamicValue,
@@ -60,6 +62,7 @@ export class InteractionScopeComponent implements OnInit {
   readonly metaTitle = input<string | undefined>(undefined);
 
   private readonly scope = inject(InteractionScopeService);
+  private readonly host = inject(ElementRef<HTMLElement>);
   private readonly configurationsOrchestrator = inject(
     ConfigurationsOrchestratorService
   );
@@ -112,7 +115,10 @@ export class InteractionScopeComponent implements OnInit {
       interactionScope: this.scope,
       parentHost: this.parentHost(),
       submitInteractionScope: () => this.submitScope(),
-      resetInteractionScope: () => this.scope.reset(),
+      resetInteractionScope: () => {
+        this.scope.reset();
+        notifyFormInteraction(this.host.nativeElement.firstElementChild, 'reset');
+      },
       autoSubmitInteractionScope: (source) => this.autoSubmitScope(source),
     };
   });
