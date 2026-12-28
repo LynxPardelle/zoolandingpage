@@ -379,6 +379,86 @@ describe('RuntimeService', () => {
         expect(service.rootComponentsIds()).toEqual(['home-root']);
     });
 
+    describe('consented measurement lifecycle', () => {
+        const connect = (service: RuntimeService) => service.connect({
+            host: document.createElement('main'),
+            destroyRef: { destroyed: false, onDestroy: () => () => undefined } as any,
+            showDebugWorkspace: () => false,
+            currentLanguage: () => 'en',
+        });
+
+        beforeEach(async () => {
+            const config = await loadSiteConfig();
+            loadSiteConfig.and.resolveTo({
+                ...config,
+                routes: [{ path: '/home', pageId: 'home', language: 'zh' }],
+                runtime: { consentMeasurement: { privacyPath: '/home' } },
+            });
+        });
+
+        it('remounts once on reconnect using the rendered language without another bootstrap', async () => {
+            setRuntimeUrl('/home/?lang=en');
+            const service = TestBed.inject(RuntimeService);
+            const boot = await bootstrapLoad({ pageId: 'home' });
+            bootstrapLoad.calls.reset();
+            bootstrapLoad.and.resolveTo({ ...boot, i18n: { lang: 'es' } });
+            const update = jasmine.createSpy('update');
+            const dispose = jasmine.createSpy('dispose');
+            const startSiteMeasurement = jasmine.createSpy('startSiteMeasurement').and.returnValue({ update, dispose });
+            spyOn<any>(service, 'loadMeasurement').and.resolveTo({ startSiteMeasurement });
+
+            await service.initialize('en');
+            connect(service);
+            await flushPostBootstrapBrowserWork();
+            expect(startSiteMeasurement).toHaveBeenCalledTimes(1);
+            expect(update).toHaveBeenCalledOnceWith('es');
+            service.disconnect();
+            expect(dispose).toHaveBeenCalledTimes(1);
+            connect(service);
+            await flushPostBootstrapBrowserWork();
+            expect(startSiteMeasurement).toHaveBeenCalledTimes(2);
+            expect(update.calls.allArgs()).toEqual([['es'], ['es']]);
+            expect(bootstrapLoad).toHaveBeenCalledTimes(1);
+
+            service.clearRenderedDraft('example.com', 'home');
+            service.disconnect();
+            connect(service);
+            await flushPostBootstrapBrowserWork();
+            expect(dispose).toHaveBeenCalledTimes(2);
+            expect(startSiteMeasurement).toHaveBeenCalledTimes(2);
+        });
+
+        it('ignores an import from the previous connection and never remounts a protected route', async () => {
+            const service = TestBed.inject(RuntimeService);
+            const update = jasmine.createSpy('update');
+            const dispose = jasmine.createSpy('dispose');
+            const startSiteMeasurement = jasmine.createSpy('startSiteMeasurement').and.returnValue({ update, dispose });
+            let release!: () => void;
+            const pending = new Promise<void>(resolve => { release = resolve; });
+            const load = spyOn<any>(service, 'loadMeasurement').and.returnValues(
+                pending.then(() => ({ startSiteMeasurement })), Promise.resolve({ startSiteMeasurement }),
+            );
+            await service.initialize('en');
+            connect(service);
+            expect(load).toHaveBeenCalledTimes(1);
+            service.disconnect();
+            connect(service);
+            release();
+            await flushPostBootstrapBrowserWork();
+            expect(startSiteMeasurement).toHaveBeenCalledTimes(1);
+            expect(update).toHaveBeenCalledOnceWith('zh');
+
+            const config = await loadSiteConfig();
+            loadSiteConfig.and.resolveTo({ ...config, routes: [{ path: '/home', pageId: 'home', auth: { required: true } }] });
+            await service.initialize('en');
+            service.disconnect();
+            connect(service);
+            await flushPostBootstrapBrowserWork();
+            expect(dispose).toHaveBeenCalledTimes(1);
+            expect(load).toHaveBeenCalledTimes(2);
+        });
+    });
+
     it('clears draft fonts on disconnect and retries a cancelled font bootstrap on reconnect', async () => {
         const fontService = TestBed.inject(DraftFontService);
         let releaseFonts: (() => void) | undefined;
