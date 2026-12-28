@@ -10,6 +10,8 @@ The optional module runs measurement only at the exact HTTPS site domain after t
 
 Configure `ctaTargets.calendlyUrl` in the shared variables for an inline booking dialog. The widget loads on demand, including in preview. A direct external link remains available if the embed fails. The events are `whatsapp_click`, `appointment_open` and `appointment_booked`. Only a confirmation message from the active Calendly frame triggers the booking event. Reservations made outside that dialog and completed message exchanges require separate evidence.
 
+Use an HTTPS anchor to `wa.me`, `api.whatsapp.com` or `web.whatsapp.com` for `whatsapp_click`. The event counts clicks on these links after consent. Buttons that open a window programmatically through `openWhatsApp`, `openFaqCtaWhatsApp` or `openFinalCtaWhatsApp` are outside this event's scope. No phone number, message or destination URL goes into the event.
+
 ## Google tag config
 
 Add Google settings under `site-config.json.runtime.analytics.googleTag`.
