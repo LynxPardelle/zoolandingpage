@@ -69,6 +69,19 @@ describe('StructuredDataService', () => {
     expect(JSON.parse(existing.text).image).toBe('https://example.com/cover.webp');
   });
 
+  it('removes extra server entries on first render when the browser locale has fewer entries', () => {
+    for (const key of ['sd:bootstrap:0', 'sd:bootstrap:1', 'other:0']) {
+      const script = doc.createElement('script');
+      script.type = 'application/ld+json';
+      script.setAttribute('data-zlp-structured-data-key', key);
+      doc.head.appendChild(script);
+    }
+    service.applyEntries([{ '@type': 'WebPage', name: 'English' }]);
+    expect(doc.head.querySelectorAll('script[type="application/ld+json"]').length).toBe(2);
+    expect(doc.head.querySelector('[data-zlp-structured-data-key="sd:bootstrap:1"]')).toBeNull();
+    expect(doc.head.querySelector('[data-zlp-structured-data-key="other:0"]')).not.toBeNull();
+  });
+
   it('escapes HTML-sensitive characters in JSON-LD script text', () => {
     service.applyEntries([{
       '@context': 'https://schema.org',

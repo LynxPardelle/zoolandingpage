@@ -756,6 +756,9 @@ test('built SSR server decorates configured drafts with Google tag, Search Conso
         canonical: `https://${domain}${routePath}`,
       },
       structuredData: {
+        entriesByLanguage: {
+          en: pageId === 'contact' ? [] : [{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'English page' }],
+        },
         entries: [
           {
             '@context': 'https://schema.org',
@@ -895,8 +898,21 @@ test('built SSR server decorates configured drafts with Google tag, Search Conso
   assert.match(html, /data-zlp-boot-logo[^>]+src="https:\/\/assets\.zoolandingpage\.com\.mx\/zoositioweb\.com\.mx\/shared\/brand\/favicon\.svg"/);
   assert.match(html, /data-zlp-boot-title[^>]*>Zoo Sitio Web<\/strong>/);
   assert.match(html, /data-zlp-boot-subtitle[^>]*>zoositioweb\.com\.mx<\/span>/);
-  assert.match(html, /<script type="application\/ld\+json"/);
-  assert.match(html, /"@type":"WebSite"/);
+  const scripts = (markup) => [...markup.matchAll(/<script type="application\/ld\+json"([^>]*)>(.*?)<\/script>/g)];
+  const [fallback] = scripts(html);
+  assert.equal(scripts(html).length, 1);
+  assert.equal(JSON.parse(fallback[2])['@type'], 'WebSite');
+  const enResponse = await fetch('http://127.0.0.1:' + port + '/?lang=en', { headers: fixtureHeaders });
+  assert.equal(enResponse.status, 200, serverOutput);
+  const english = scripts(await enResponse.text());
+  assert.equal(english.length, 1);
+  assert.equal(JSON.parse(english[0][2]).name, 'English page');
+  for (const [, attributes] of [fallback, ...english]) {
+    assert.match(attributes, /data-zlp-structured-data-key="sd:bootstrap:0"/);
+  }
+  const empty = await fetch('http://127.0.0.1:' + port + '/contact?lang=en', { headers: fixtureHeaders });
+  assert.equal(empty.status, 200, serverOutput);
+  assert.equal(scripts(await empty.text()).length, 0);
   assert.match(html, /hreflang="en"/);
 
   const dirtySeoResponse = await fetch(
@@ -1092,6 +1108,22 @@ test('built SSR server resolves configurable 404 runtime bundles and excludes 40
   const homeDocumentResponse = await fetch(`http://127.0.0.1:${port}/?draftDomain=fixture.example.com`);
   assert.equal(homeDocumentResponse.status, 200, serverOutput);
 
+  const explicit404 = await fetch(`http://127.0.0.1:${port}/404?draftDomain=fixture.example.com`);
+  assert.equal(explicit404.status, 404);
+  for (const pageId of ['', '&pageId=not-found']) {
+    const missing = await fetch(`http://127.0.0.1:${port}/runtime-bundle?domain=fixture.example.com&path=/404${pageId}`);
+    assert.equal(missing.status, 200);
+    const payload = await missing.json();
+    assert.equal(payload.pageId, 'not-found');
+    assert.equal(payload.metadata.statusCode, 404);
+    assert.equal(payload.metadata.notFound, true);
+  }
+  const preview = await fetch(`http://127.0.0.1:${port}/runtime-bundle?domain=fixture.example.com&path=/404&pageId=default`);
+  const previewPayload = await preview.json();
+  assert.equal(previewPayload.pageId, 'default');
+  assert.equal(previewPayload.metadata.statusCode, 200);
+  assert.equal(previewPayload.metadata.notFound, false);
+
   const missingDocumentResponse = await fetch(`http://127.0.0.1:${port}/missing?draftDomain=fixture.example.com`);
   assert.equal(missingDocumentResponse.status, 404, serverOutput);
 
@@ -1155,6 +1187,7 @@ test('built SSR server keeps exact fixed-language routes isolated across runtime
     routes: [
       { path: '/soft-landing-china/eng', pageId, language: 'en' },
       { path: '/soft-landing-china/zh', pageId, language: 'zh' },
+      { path: '/guia', pageId: 'guide', language: 'es' },
       { path: '/servicios', pageId: 'servicios' },
       { path: '/404', pageId: 'not-found' },
     ],
@@ -1209,11 +1242,20 @@ test('built SSR server keeps exact fixed-language routes isolated across runtime
     dictionary: { campaign: { language: '中文' } },
   });
   const servicesRoot = path.join(domainRoot, 'servicios');
+  await writeJson(path.join(domainRoot, 'guide', 'page-config.json'), {
+    version: 1, domain, pageId: 'guide', rootIds: ['guideMain'],
+    seo: { canonical: { es: `https://${domain}/guia` } },
+  });
+  await writeJson(path.join(domainRoot, 'guide', 'components.json'), {
+    version: 1, domain, pageId: 'guide',
+    components: [{ id: 'guideMain', type: 'text', config: { tag: 'main', text: 'Guía' } }],
+  });
   await writeJson(path.join(servicesRoot, 'page-config.json'), {
     version: 1,
     domain,
     pageId: 'servicios',
     rootIds: ['servicesMain'],
+    seo: { canonical: { es: `https://${domain}/servicios`, en: `https://${domain}/servicios?lang=en` } },
     modalRootIds: [],
   });
   await writeJson(path.join(servicesRoot, 'components.json'), {
@@ -1339,6 +1381,19 @@ test('built SSR server keeps exact fixed-language routes isolated across runtime
     { headers: fixtureHeaders }
   );
   assert.equal(nestedResponse.status, 404, serverOutput);
+  const getAlternates = async (pathname) => {
+    const response = await fetch(`http://127.0.0.1:${port}${pathname}`, { headers: fixtureHeaders });
+    assert.equal(response.status, 200);
+    return Object.fromEntries([...(await response.text()).matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)]
+      .map(([, lang, url]) => [lang, url]));
+  };
+  assert.deepEqual(await getAlternates('/guia?lang=en'), {
+    es: `https://${domain}/guia`, 'x-default': `https://${domain}/guia`,
+  });
+  assert.deepEqual(await getAlternates('/servicios?lang=en&utm_source=campaign'), {
+    es: `https://${domain}/servicios`, en: `https://${domain}/servicios?lang=en`,
+    zh: `https://${domain}/servicios?lang=zh`, 'x-default': `https://${domain}/servicios`,
+  });
 
   const sitemapResponse = await fetch(`http://127.0.0.1:${port}/sitemap.xml`, { headers: fixtureHeaders });
   assert.equal(sitemapResponse.status, 200, serverOutput);

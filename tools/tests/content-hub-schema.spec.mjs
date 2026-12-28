@@ -18,6 +18,27 @@ const schemaFiles = {
   publishValidation: 'content-hub-publish-validation.schema.json',
 };
 
+test('page structured data supports per-language lists with required fallback entries', async () => {
+  const validate = new Ajv({ strict: true }).compile(await readSchema('pageConfig'));
+  const page = {
+    version: 1, pageId: 'default', domain: 'example.com', rootIds: ['main'],
+    seo: {
+      title: { es: 'Inicio', en: 'Home' }, description: { es: 'Página', en: 'Page' },
+      canonical: { es: 'https://example.com/', en: 'https://example.com/?lang=en' },
+      robots: 'index,follow',
+    },
+  };
+  const entries = [{ '@type': 'WebPage' }];
+  const entriesByLanguage = { 'en-US': entries, zh: [] };
+  assert.ok(validate({ ...page, structuredData: { entries, entriesByLanguage } }));
+  assert.ok(!validate({ ...page, structuredData: { entriesByLanguage } }));
+  assert.ok(!validate({ ...page, seo: { canonical: { es: 42 } } }));
+  assert.ok(!validate({ ...page, seo: { robots: ['invalid'] } }));
+  for (const invalid of [[], null, { en: [null] }, { 'bad.locale': entries }]) {
+    assert.ok(!validate({ ...page, structuredData: { entries, entriesByLanguage: invalid } }));
+  }
+});
+
 test('page SEO schemas accept only explicit canonical suppression', async () => {
   const pageSchema = await readSchema('pageConfig');
   const seoSchema = await readSchema('seo');

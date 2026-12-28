@@ -3344,7 +3344,10 @@ export const isStructuredDataPayload = (value: unknown): value is TStructuredDat
     if (!isRecord(value)) return false;
     if (!Array.isArray(value['entries'])) return false;
     if (!value['entries'].every((entry) => isRecord(entry))) return false;
-    return true;
+    const overrides = value['entriesByLanguage'];
+    return overrides === undefined || (isRecord(overrides)
+        && Object.entries(overrides).every(([locale, entries]) =>
+            isContentHubLocale(locale) && Array.isArray(entries) && entries.every(isRecord)));
 };
 
 export const isAnalyticsConfigPayload = (value: unknown): value is TAnalyticsConfigPayload => {

@@ -17,6 +17,7 @@ import { AnalyticsService } from '../../../shared/services/analytics.service';
 import { ConfigBootstrapService } from '../../../shared/services/config-bootstrap.service';
 import { ConfigSourceService } from '../../../shared/services/config-source.service';
 import { ConfigStoreService } from '../../../shared/services/config-store.service';
+import { LanguageService } from '../../../shared/services/language.service';
 import { ConfigurationsOrchestratorService } from '../../../shared/services/configurations-orchestrator';
 import { DraftRuntimeService } from '../../../shared/services/draft-runtime.service';
 import { DraftRegistryService } from '../../../shared/services/draft-registry.service';
@@ -271,6 +272,27 @@ describe('AppShellComponent', () => {
     expect(skip).toBeTruthy();
     // Wrapper orchestrator should be present in template
     expect(compiled.querySelector('wrapper-orchestrator')).toBeTruthy();
+  });
+
+  it('replaces JSON-LD on a locale change and restores default entries when no override matches', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const store = TestBed.inject(ConfigStoreService);
+    const language = TestBed.inject(LanguageService);
+    const entries = [{ '@type': 'WebPage', name: 'Inicio' }];
+    const en = [{ '@type': 'WebPage', name: 'Home' }];
+    const payload = { entries, entriesByLanguage: { en, zh: [] } };
+    store.setStructuredData(payload);
+    try {
+      for (const [lang, expected] of [['en', en], ['zh', []], ['es', entries]] as const) {
+        language.configureLanguages(['en', 'zh', 'es'], { routeLanguage: lang });
+        fixture.detectChanges();
+        const scripts = document.head.querySelectorAll('script[data-zlp-structured-data-key^="sd:bootstrap:"]');
+        expect(Array.from(scripts, script => JSON.parse(script.textContent!))).toEqual(expected);
+      }
+    } finally {
+      store.setStructuredData(null);
+      fixture.detectChanges();
+    }
   });
 
   it('starts with no rendered roots until the draft payload is applied', () => {
