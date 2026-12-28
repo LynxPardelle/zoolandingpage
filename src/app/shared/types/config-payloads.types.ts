@@ -525,6 +525,10 @@ export type TDraftSiteRuntimeConfig = {
     readonly localStorage?: TDraftLocalStorageRuntimeConfig;
     readonly features?: TDraftFeatureRuntimeConfig;
     readonly analytics?: TDraftAnalyticsRuntimeConfig;
+    readonly consentMeasurement?: {
+        readonly measurementId: string;
+        readonly privacyPath: string;
+    };
     readonly navigation?: TDraftNavigationRuntimeConfig;
     readonly auth?: TDraftAuthRuntimeConfig;
     readonly authRemote?: TDraftAuthRemoteRuntimeConfig;
