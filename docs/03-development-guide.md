@@ -61,16 +61,20 @@ With the public ZooBeriah Systems draft payload in `drafts/zooberiahsystems.com`
 
 Select **Solicitar cambio**, choose a visible component or the whole page, and open the report in another tab. Removing `qa=send` restores the normal preview. The switch grants no permissions.
 
-The [review catalog](../src/environments/qa-preview.ts) maps reviewed paths and component IDs to public QA identifiers. Keep it out of production. The portal must independently revalidate project access, page and target membership. The report link passes only those identifiers and viewport width. It omits the original URL, field values, page text and referrer. Use synthetic reports only.
+The [local catalog](../src/environments/qa-preview.ts) is an offline fixture for the loopback environment. It makes no board lookup. Use synthetic reports only.
 
 ### Hosted QA preview
 
-The testing artifact supports two public draft routes on the shared preview host.
+An operator enables a project, public routes and optional reviewed controls in the QA board. Changes take effect on the next page load without rebuilding Angular. Examples for an enrolled project on the shared test host follow.
 
 - [Home](https://test.zoolandingpage.com.mx/?draftDomain=zooberiahsystems.com&qa=send)
 - [Site catalogue and filters](https://test.zoolandingpage.com.mx/sitios-web?draftDomain=zooberiahsystems.com&qa=send)
 
-Use **Solicitar cambio**, then **Ir a Sitios web** or **Ir a Inicio** to switch pages while retaining review mode. **Salir de QA** reopens the same draft page without the flag. Only an exact, single `qa=send` on a configured public route enables the selector. Private pages, alias hosts, unknown parameters and duplicate selectors stay outside this mode. Review sessions skip the shell's analytics initialization, engagement listeners and event buffer.
+Use **Solicitar cambio** to select the entire page or a registered visible control. An empty control list still allows **Toda la página**. For two pages the header links to the other page. For larger catalogs use the page selector. **Salir de QA** reopens the same draft page without the flag.
+
+The shared preview URL must contain exactly one `draftDomain` and one literal `qa=send`. After navigation settles, the browser checks the active site, configured route and internal page identity before requesting `GET /api/landing` from the [testing portal](../src/environments/environment.testing.ts) with only `domain` and `path`. The request omits credentials and referrer, rejects redirects, bypasses caches and is cancelled on navigation or after ten seconds. Private, parameterized, missing and ambiguous routes cannot trigger the lookup. Keep the [public path filter](../src/app/core/components/qa-launcher/qa-context.ts) aligned with the board's restrictions on account paths and identifier-like values. Review sessions skip the shell's analytics initialization, engagement listeners and event buffer.
+
+The [response validator](../src/app/core/components/qa-launcher/landing-catalog.ts) accepts a public project slug, a page summary and controls for the current path, plus up to 25 page summaries. Each public page alias is independent of the runtime page ID. The selector lists only matching public routes and up to 20 registered controls of type `text`, `link`, `button` or `interaction-scope`. Use public names only. A missing, malformed, stale or unavailable registration leaves the landing usable without the tool. The report link contains only the project, page and target identifiers plus viewport width. It omits original URL, field values, screen text and referrer. The portal independently verifies access and current catalog membership.
 
 The [SSR build selector](../tools/build-ssr-angular.mjs) takes the existing protected workflow's `DEPLOY_ENV`. For `test` it runs Angular with `production,testing`, preserving the optimized API-backed runtime and using the [fixed test destination](../src/environments/environment.testing.ts). Production and validation without an explicit stage use the disabled module. The packaging step checks both browser and server JavaScript before delivery. The [deployment guide](./06-deployment.md) still governs publication and activation.
 
