@@ -482,7 +482,29 @@
     },
     "runtimeConfig": {
       "type": "object",
+      "allOf": [{
+        "if": { "required": ["consentMeasurement"] },
+        "then": {
+          "required": ["analytics"],
+          "properties": {
+            "analytics": {
+              "required": ["enabled"],
+              "properties": { "enabled": { "const": false } },
+              "not": { "required": ["googleTag"] }
+            }
+          }
+        }
+      }],
       "properties": {
+        "consentMeasurement": {
+          "type": "object",
+          "required": ["measurementId", "privacyPath"],
+          "properties": {
+            "measurementId": { "type": "string", "pattern": "^G-[A-Z0-9]{4,20}$" },
+            "privacyPath": { "type": "string", "pattern": "^/[a-z0-9-]+$" }
+          },
+          "additionalProperties": false
+        },
         "localStorage": { "$ref": "#/definitions/localStorageRuntime" },
         "features": { "$ref": "#/definitions/featureRuntime" },
         "analytics": { "$ref": "#/definitions/analyticsRuntime" },
