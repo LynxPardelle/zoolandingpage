@@ -1104,6 +1104,15 @@ describe('SeoMetadataService', () => {
             .toBe('https://zoositioweb.com.mx/contacto?ref=keep&lang=zh');
         expect(seoDoc.head.querySelector('link[rel="alternate"][hreflang="x-default"]')?.getAttribute('href'))
             .toBe('https://zoositioweb.com.mx/contacto?ref=keep&lang=es');
+
+        service.apply('en', { canonical: {
+            es: 'https://zoositioweb.com.mx/contacto?utm_source=example',
+            en: 'https://zoositioweb.com.mx/contacto?lang=en',
+        } });
+        expect(Array.from(seoDoc.head.querySelectorAll('link[hreflang]'), link => link.getAttribute('href'))).toEqual([
+            'https://zoositioweb.com.mx/contacto', 'https://zoositioweb.com.mx/contacto?lang=en',
+            'https://zoositioweb.com.mx/contacto?lang=zh', 'https://zoositioweb.com.mx/contacto',
+        ]);
     });
 
     it('emits exact fixed-language sibling paths for a trailing-slash pathname despite a conflicting query language', () => {
@@ -1204,6 +1213,13 @@ describe('SeoMetadataService', () => {
             .toBe('https://grupoastralegal.com/soft-landing-china/zh');
         expect(seoDoc.head.querySelector('link[rel="alternate"][hreflang="x-default"]')?.getAttribute('href'))
             .toBe('https://grupoastralegal.com/soft-landing-china/eng');
+
+        const store = TestBed.inject(ConfigStoreService);
+        const config = store.siteConfig()!;
+        store.setSiteConfig({ ...config, routes: config.routes.slice(1) });
+        service.apply('zh', { canonical: { zh: 'https://grupoastralegal.com/soft-landing-china/zh' } });
+        expect(Array.from(seoDoc.head.querySelectorAll('link[hreflang]'), link => link.getAttribute('hreflang')))
+            .toEqual(['zh', 'x-default']);
     });
 
     it('replaces unknown-path SSR alternates with one coherent canonical 404 set', () => {

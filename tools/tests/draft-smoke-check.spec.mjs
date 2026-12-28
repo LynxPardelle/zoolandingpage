@@ -65,6 +65,51 @@ test('passes the configured timeout as Playwright waitForFunction options', asyn
   }]);
 });
 
+test('ignores one Chromium document 404 only on a declared, confirmed not-found navigation', async () => {
+  const target = 'https://example.test/404?draftDomain=example.test';
+  const chrome404 = 'Failed to load resource: the server responded with a status of 404 (Not Found)';
+  const message = (url = target, text = chrome404, args = []) => ({
+    type: () => 'error', location: () => ({ url }), text: () => text, args: () => args,
+  });
+  const inspect = async ({
+    declared = true, status = 404, requested = target, final = target, errors = [message()], uncaught,
+  } = {}) => {
+    const handlers = {};
+    const page = {
+      on: (event, handler) => { handlers[event] = handler; },
+      url: () => final,
+      goto: async () => {
+        // Chromium may report the resource error before goto resolves.
+        errors.forEach(error => handlers.console(error));
+        if (uncaught) handlers.pageerror(new Error(uncaught));
+        return { status: () => status, url: () => final };
+      },
+      waitForFunction: async () => {},
+      waitForTimeout: async () => {},
+      evaluate: async (_, findings) => createSummary('runtime', findings),
+      close: async () => {},
+    };
+    return inspectPageWithRetries({ newPage: async () => page }, requested, 500, 1, declared);
+  };
+  assert.deepEqual((await inspect()).consoleErrors, []);
+  assert.deepEqual((await inspect({ errors: [message(target, chrome404.replace('Not Found', ''))] })).consoleErrors, []);
+  assert.deepEqual((await inspect({ declared: false })).consoleErrors, [chrome404]);
+  assert.deepEqual((await inspect({ status: 200 })).consoleErrors, [chrome404]);
+  assert.deepEqual((await inspect({ requested: 'https://example.test/missing' })).consoleErrors, [chrome404]);
+  assert.deepEqual((await inspect({ final: 'https://example.test/another' })).consoleErrors, [chrome404]);
+  for (const url of ['https://example.test/app.js', 'https://other.test/404', 'https://example.test/404?asset=bad']) {
+    assert.deepEqual((await inspect({ errors: [message(url)] })).consoleErrors, [chrome404]);
+  }
+  assert.deepEqual((await inspect({ errors: [message(target, chrome404, [chrome404])] })).consoleErrors, [chrome404]);
+  assert.deepEqual((await inspect({ errors: [message(), message()] })).consoleErrors, [chrome404]);
+  assert.deepEqual((await inspect({ errors: [message(), message('https://example.test/site.css')] })).consoleErrors, [chrome404]);
+  const serverError = chrome404.replace('404 (Not Found)', '500 (Internal Server Error)');
+  assert.deepEqual((await inspect({ errors: [message(target, serverError)] })).consoleErrors, [serverError]);
+  const failures = await inspect({ errors: [message(), message(target, 'application error')], uncaught: 'uncaught' });
+  assert.deepEqual(failures.consoleErrors, ['application error']);
+  assert.deepEqual(failures.pageErrors, ['uncaught']);
+});
+
 test('ignores only the expected unauthenticated session probe console error', () => {
   const message = ({ text, url, type = 'error' }) => ({
     type: () => type,

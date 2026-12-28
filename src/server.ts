@@ -24,7 +24,9 @@ import { resolveNavigationTarget } from '@/app/shared/utility/navigation/navigat
 import { resolveMetadataTemplates, type TMetadataTemplateContext } from '@/app/shared/utility/metadata-template.utility';
 import type { TSeoPaginationCanonical } from '@/app/shared/types/config-payloads.types';
 import { buildPaginationCanonicalUrl } from '@/app/shared/utility/pagination-canonical.utility';
-import { isSeoPaginationCanonical } from '@/app/shared/utility/config-validation/config-payload.validators';
+import { localizedAlternateUrl } from '@/app/shared/utility/localized-alternate.utility';
+import { isSeoPaginationCanonical, isStructuredDataPayload } from '@/app/shared/utility/config-validation/config-payload.validators';
+import { resolveStructuredDataEntries } from '@/app/shared/utility/structured-data.utility';
 import { classifyProtectedOriginRequest, isProtectedOriginBinding, projectProtectedAssetAttributes, readPackagedProtectedOrigin, resolveProtectedRuntimeEnvironment, type ProtectedOriginBinding, type ProtectedOriginContext } from '@/app/shared/utility/auth/protected-admin-origin.utility';
 
 // Deployment selection is server-owned. Never load an origin binding from draft query data.
@@ -1194,6 +1196,11 @@ function resolveLocalNotFoundPageId(siteConfig: TLocalSiteConfig | null): string
   return String(resolveLocalRoute(siteConfig, '/404')?.pageId ?? '').trim();
 }
 
+function isExplicitNotFoundRoute(siteConfig: TLocalSiteConfig, path: string, route: TSiteConfigRouteEntry | undefined): boolean {
+  const pageId = cleanString(siteConfig.notFoundPageId);
+  return path === '/404' && route?.path === '/404' && !!pageId && cleanString(route.pageId) === pageId;
+}
+
 function hasRenderableLocalPage(domain: string, pageId: string): boolean {
   const pageConfig = loadLocalPageConfig(domain, pageId);
   const components = loadLocalComponents(domain, pageId);
@@ -1251,11 +1258,14 @@ function resolveLocalRuntimePage(opts: {
   const normalizedPath = normalizeRoutePath(opts.path);
   const resolvedDomain = String(opts.siteConfig.domain ?? opts.requestedDomain).trim() || opts.requestedDomain;
 
+  const route = resolveLocalRoute(opts.siteConfig, normalizedPath);
+  if ((!explicitPageId || explicitPageId === route?.pageId) && isExplicitNotFoundRoute(opts.siteConfig, normalizedPath, route)) {
+    return resolveLocalNotFoundRuntimePage(opts.requestedDomain, opts.siteConfig, opts.requestedDomain);
+  }
   if (explicitPageId) {
-    const matchedRoute = resolveLocalRoute(opts.siteConfig, normalizedPath);
-    const agreeingRoute = matchedRoute
-      && String(matchedRoute.pageId ?? '').trim() === explicitPageId
-      ? matchedRoute
+    const agreeingRoute = route
+      && String(route.pageId ?? '').trim() === explicitPageId
+      ? route
       : null;
     return {
       requestedDomain: opts.requestedDomain,
@@ -1269,7 +1279,6 @@ function resolveLocalRuntimePage(opts: {
     };
   }
 
-  const route = resolveLocalRoute(opts.siteConfig, normalizedPath);
   if (route) {
     if (route.auth?.required !== true && isMissingPublishedContentHubPublicPath(opts.siteConfig.runtime?.contentHubs, normalizedPath, opts.lang)) {
       return resolveLocalNotFoundRuntimePage(opts.requestedDomain, opts.siteConfig, opts.requestedDomain);
@@ -2911,14 +2920,14 @@ function decorateNotFoundSsrShellHtml(html: string, siteConfig: TLocalSiteConfig
   return injectProtectedSsrOverlay(markedHtml, buildNotFoundSsrShellContent(lang, homeHref));
 }
 
-function readStructuredDataEntries(pageConfig: TLocalPageConfig | null): readonly unknown[] {
+function readStructuredDataEntries(pageConfig: TLocalPageConfig | null, lang: string): readonly unknown[] {
   const structuredData = pageConfig?.structuredData;
   if (Array.isArray(structuredData)) {
     return structuredData;
   }
 
-  if (isRecord(structuredData) && Array.isArray(structuredData['entries'])) {
-    return structuredData['entries'];
+  if (isStructuredDataPayload(structuredData)) {
+    return resolveStructuredDataEntries(structuredData, lang) ?? [];
   }
 
   return [];
@@ -2966,14 +2975,14 @@ function dedupeStructuredDataEntries(entries: readonly unknown[]): readonly unkn
   return result;
 }
 
-function buildStructuredDataHeadHtml(pageConfig: TLocalPageConfig | null, managedJournal = false): string {
-  const entries = dedupeStructuredDataEntries(readStructuredDataEntries(pageConfig));
+function buildStructuredDataHeadHtml(pageConfig: TLocalPageConfig | null, lang: string): string {
+  const entries = dedupeStructuredDataEntries(readStructuredDataEntries(pageConfig, lang));
   if (entries.length === 0) {
     return '';
   }
 
   return entries
-    .map((entry, index) => `<script type="application/ld+json"${managedJournal ? ` data-zlp-structured-data-key="sd:bootstrap:${index}"` : ''}>${escapeScriptJson(entry)}</script>`)
+    .map((entry, index) => `<script type="application/ld+json" data-zlp-structured-data-key="sd:bootstrap:${index}">${escapeScriptJson(entry)}</script>`)
     .join('\n');
 }
 
@@ -3290,7 +3299,7 @@ function buildHreflangHeadHtml(
       .filter((route) => String(route.pageId ?? '').trim() === String(activeRoute.pageId).trim())
       .map((route) => ({ route, language: normalizeLanguageCode(route.language) }))
       .filter((entry): entry is { route: TSiteConfigRouteEntry; language: string } => !!entry.language);
-    if (siblings.length > 1) {
+    if (siblings.length > 0) {
       const origin = resolveCanonicalOrigin(req, host, siteConfig).replace(/\/$/, '');
       const exactHref = (route: TSiteConfigRouteEntry) => resolveEffectiveCanonicalUrl(
         new URL(normalizeRoutePath(route.path), `${origin}/`).toString(),
@@ -3327,9 +3336,13 @@ function buildHreflangHeadHtml(
   const defaultLanguage = normalizeLanguageCode(siteConfig?.site?.i18n?.defaultLanguage);
   const fallbackLanguage = languages.includes(defaultLanguage) ? defaultLanguage : languages[0];
   const canonicalUrl = buildRequestCanonicalUrl(req, host, siteConfig);
+  const hrefFor = (lang: string) => {
+    const mapped = !pageConfig?.seo?.paginationCanonical && localizedAlternateUrl(pageConfig?.seo?.canonical, lang, canonicalUrl);
+    return mapped ? resolveEffectiveCanonicalUrl(mapped, canonicalUrl, host, siteConfig) : addLangParam(canonicalUrl, lang);
+  };
   return [
-    ...languages.map((lang) => `<link rel="alternate" hreflang="${escapeHtmlAttribute(lang)}" href="${escapeHtmlAttribute(addLangParam(canonicalUrl, lang))}">`),
-    `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttribute(addLangParam(canonicalUrl, fallbackLanguage))}">`,
+    ...languages.map((lang) => `<link rel="alternate" hreflang="${escapeHtmlAttribute(lang)}" href="${escapeHtmlAttribute(hrefFor(lang))}">`),
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttribute(hrefFor(fallbackLanguage))}">`,
   ].join('\n');
 }
 
@@ -3632,7 +3645,7 @@ function withContentHubSeoPageConfig(
     },
     structuredData: {
       entries: [
-        ...readStructuredDataEntries(pageConfig).filter((entry) => !hasStructuredDataType(entry, 'BlogPosting')),
+        ...readStructuredDataEntries(pageConfig, lang).filter((entry) => !hasStructuredDataType(entry, 'BlogPosting')),
         buildContentHubArticleStructuredData(host, siteConfig, article, canonical, image),
       ],
     },
@@ -3867,7 +3880,7 @@ async function decorateHtmlResponse(
     buildSearchConsoleHeadHtml(lookupDomain, siteConfig),
     buildBrowserIconsHeadHtml(siteConfig),
     buildRobotsHeadHtml(req, siteConfig, pageConfig),
-    buildStructuredDataHeadHtml(pageConfig, !!contentHubDelivery || !!journalSeoConfig?.runtime?.contentHubs?.some(isFixedJournal)),
+    buildStructuredDataHeadHtml(pageConfig, responseLang),
     buildCanonicalHeadHtml(
       req,
       lookupDomain,
@@ -3913,6 +3926,7 @@ async function shouldServeNotFoundDocument(req: express.Request): Promise<boolea
 
   const route = resolveLocalRoute(siteConfig, normalizedPath);
   if (route) {
+    if (isExplicitNotFoundRoute(siteConfig, normalizedPath, route)) return true;
     if (route.auth?.required !== true && isMissingPublishedContentHubPublicPath(siteConfig.runtime?.contentHubs, normalizedPath, requestLang)) {
       const runtimeStatusDomain = resolveRuntimeStatusLookupDomain(req, host, lookupDomain, siteConfig);
       const runtimeRouteStatus = await loadRuntimeRouteStatus(runtimeStatusDomain || lookupDomain, normalizedPath, environment, requestLang);

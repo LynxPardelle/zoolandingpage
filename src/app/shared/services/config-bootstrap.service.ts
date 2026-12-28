@@ -30,6 +30,7 @@ import {
     isVariablesPayload,
 } from '@/app/shared/utility/config-validation/config-payload.validators';
 import { normalizeDraftRoutePath } from '@/app/shared/utility/route-matching/draft-route-matching';
+import { resolveStructuredDataEntries } from '@/app/shared/utility/structured-data.utility';
 import { resolveMetadataTemplates } from '@/app/shared/utility/metadata-template.utility';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID, REQUEST, signal } from '@angular/core';
@@ -381,7 +382,7 @@ export class ConfigBootstrapService {
 
         const sharedSeo = resolveSharedContentHubArticleSeo(siteConfig, opts?.routePath ?? '', lang, contentHubRuntime.currentArticle?.articleId);
         const seo = this.buildContentHubSeo(pageConfig?.seo ?? null, contentHubRuntime.currentArticle, siteConfig, opts?.routePath, lang, sharedSeo);
-        const structuredData = this.buildContentHubStructuredData(pageConfig?.structuredData ?? null, contentHubRuntime.currentArticle, siteConfig, sharedSeo?.canonical, pageConfig?.seo);
+        const structuredData = this.buildContentHubStructuredData(pageConfig?.structuredData ?? null, contentHubRuntime.currentArticle, siteConfig, lang, sharedSeo?.canonical, pageConfig?.seo);
         const loadedAnalytics = pageConfig?.analytics ?? null;
         const analytics = this.buildResolvedAnalyticsConfig(
             this.store.siteConfig()?.runtime?.analytics,
@@ -391,7 +392,7 @@ export class ConfigBootstrapService {
         this.store.setStructuredData(structuredData);
         this.store.setAnalytics(analytics);
 
-        const structuredDataApplied = this.structured.applyEntries(structuredData?.entries, 'sd:bootstrap');
+        const structuredDataApplied = this.structured.applyEntries(resolveStructuredDataEntries(structuredData, lang), 'sd:bootstrap');
 
         this.i18n.setTranslations(
             i18nPayload?.lang ?? lang,
@@ -680,6 +681,7 @@ export class ConfigBootstrapService {
         pageStructuredData: TStructuredDataPayload | null,
         article: TContentHubRuntimeArticleSummary | null,
         siteConfig: TDraftSiteConfigPayload | null,
+        lang: string,
         sharedCanonical?: string,
         pageSeo?: TSeoPayload | null,
     ): TStructuredDataPayload | null {
@@ -695,7 +697,7 @@ export class ConfigBootstrapService {
 
         return {
             entries: [
-                ...(pageStructuredData?.entries ?? []).filter(entry => entry['@type'] !== 'BlogPosting'),
+                ...(resolveStructuredDataEntries(pageStructuredData, lang) ?? []).filter(entry => entry['@type'] !== 'BlogPosting'),
                 {
                     '@context': 'https://schema.org',
                     '@type': 'BlogPosting',
