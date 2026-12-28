@@ -3,7 +3,7 @@ import { ConfigStoreService } from '@/app/shared/services/config-store.service';
 import type { TQaTarget } from '@/app/shared/types/environment.type';
 import { resolveComponentRootDomId } from '@/app/shared/utility/component-orchestrator.utility';
 import { environment } from '@/environments/environment';
-import { reportDestination, resolveQaContext, type QaContext } from './qa-context';
+import { previewLink, reportDestination, resolveQaContext, type QaContext } from './qa-context';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -18,6 +18,11 @@ import { reportDestination, resolveQaContext, type QaContext } from './qa-contex
 })
 export class QaLauncherComponent {
   readonly context = input.required<QaContext>();
+  readonly alternate = computed(() => {
+    const { preview, page } = this.context();
+    const other = preview.pages.find(item => item.pageId !== page.pageId);
+    return other ? { label: other.label, href: previewLink(preview, other, true) } : null;
+  });
   private readonly doc = inject(DOCUMENT);
   private readonly store = inject(ConfigStoreService);
   readonly options = signal<readonly TQaTarget[]>([]);
@@ -25,6 +30,11 @@ export class QaLauncherComponent {
   readonly width = signal(0);
   readonly highlight = signal<DOMRect | null>(null);
   readonly destination = computed(() => reportDestination(this.context(), this.selected(), this.width()));
+
+  exit(): void {
+    const { preview, page } = this.context();
+    this.doc.defaultView?.location.replace(previewLink(preview, page, false));
+  }
 
   open(dialog: HTMLDialogElement): void {
     this.selected.set('page');

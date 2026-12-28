@@ -1,5 +1,9 @@
-import { qaPreview } from '@/environments/qa-preview';
-import { reportDestination, resolveQaContext } from './qa-context';
+import { environment as local } from '@/environments/environment';
+import { environment as hosted } from '@/environments/environment.testing';
+import { environment as production } from '@/environments/environment.prod';
+import { previewLink, reportDestination, requestedPreview, resolveQaContext } from './qa-context';
+
+const qaPreview = local.qaPreview!;
 
 describe('Development QA context', () => {
   const env = { development: true, production: false, drafts: { enabled: true, basePath: 'drafts' }, qaPreview };
@@ -49,5 +53,40 @@ describe('Development QA context', () => {
     expect(reportDestination(sites, 'landingFilters', 1440)).toBe(
       qaPreview.portal + '?project=zooberiah&page=sites&target=landingFilters&width=1440',
     );
+  });
+});
+
+describe('Hosted QA preview', () => {
+  const preview = hosted.qaPreview!;
+  const site = { domain: preview.domain, routes: preview.pages };
+
+  for (const page of preview.pages) {
+    it('preserves the selected route on entering and leaving ' + page.alias, () => {
+      const clean = 'https://test.zoolandingpage.com.mx' + page.path + '?draftDomain=zooberiahsystems.com';
+      const url = new URL(clean + '&qa=send');
+      expect(previewLink(preview, page, false)).toBe(clean);
+      expect(previewLink(preview, page, true)).toBe(url.href);
+      const current = { domain: preview.domain, pageId: page.pageId };
+      const context = resolveQaContext(hosted, url, site, current)!;
+      expect(context.page).toBe(page);
+      expect(requestedPreview(hosted, new URL(clean))).toBeNull();
+      expect(resolveQaContext(production, url, site, current)).toBeNull();
+      expect(resolveQaContext(local, url, site, current)).toBeNull();
+      expect(reportDestination(context, 'page', 390)).toBe(
+        'https://qa-test.zooberiahsystems.com/report?project=zooberiah&page=' + page.alias + '&target=page&width=390',
+      );
+      for (const portal of ['https://other.test/report', preview.portal + '?name=example', preview.portal + '#test']) {
+        expect(reportDestination({ preview: { ...preview, portal }, page }, 'page', 390)).toBeNull();
+      }
+    });
+  }
+
+  it('ignores non-canonical origins, unexpected selectors, private parameters and unapproved pages', () => {
+    const base = previewLink(preview, preview.pages[0], true);
+    for (const candidate of [
+      base.replace('https:', 'http:'), base.replace('test.', ''), base.replace('test.', 'alias.'),
+      base.replace('/?', '/blog?'), base + '&qa=send', base + '&qa=other', base + '&lang=en',
+      base.replace('qa=send', 'QA=send'), base + '&target=other', base + '&draftDomain=other.test',
+    ]) expect(requestedPreview(hosted, new URL(candidate))).withContext(candidate).toBeNull();
   });
 });

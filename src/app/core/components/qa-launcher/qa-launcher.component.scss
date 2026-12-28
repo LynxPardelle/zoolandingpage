@@ -22,7 +22,7 @@ button, a {
   outline-offset: 3px;
 }
 
-.launch, a {
+.launch, a[target] {
   background: #13394c;
   color: white;
   font-weight: 650;
@@ -31,7 +31,12 @@ button, a {
   text-decoration: none;
 }
 
-.launch {
+.tools {
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 2rem);
+  padding: 3px;
+  background: white;
   position: fixed;
   z-index: 2147482000;
   right: 1rem;
@@ -39,6 +44,13 @@ button, a {
   border: 1px solid #9fe6dc;
   border-radius: 2rem;
   box-shadow: 0 5px 20px #00151f40;
+}
+.launch { border-radius: 2rem; }
+.exit { padding: .5rem .85rem; font-weight: 650; color: #13394c; }
+.switch { color: #05584f; text-decoration: underline; }
+@media (max-width: 360px) {
+  .launch svg { display: none; }
+  .launch, .exit { padding-inline: .65rem; font-size: 14px; }
 }
 
 dialog {
@@ -59,7 +71,7 @@ dialog {
 
 dialog::backdrop { background: #08192455; }
 
-:host:has(dialog[open]) .launch { visibility: hidden; }
+:host:has(dialog[open]) .tools { visibility: hidden; }
 
 header {
   display: flex;

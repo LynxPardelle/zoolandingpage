@@ -10,6 +10,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { Observable, ReplaySubject, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { isReviewSession } from '@/app/core/components/qa-launcher/review-surface';
 import { ToastService } from '../components/generic-toast';
 import { TAnalyticsEvent, TAnalyticsQueryParam, TDataDropResponse, TExpandedAnalytics } from '../types/analytics.type';
 import { findPublishedContentHubArticleForPath, matchContentHubArticleRoute } from '../utility/content-hub/content-hub-public-route';
@@ -65,6 +66,7 @@ export class AnalyticsService {
 
   startPageEngagementTracking(config?: TAnalyticsConfigPayload | null, doc: Document = this.doc): void {
     this.stopPageEngagementTracking();
+    if (isReviewSession()) return;
 
     if (typeof window === 'undefined' || typeof document === 'undefined' || !doc) {
       return;
@@ -495,7 +497,7 @@ export class AnalyticsService {
   };
 
   initializeRuntimeState(): void {
-    if (this.runtimeStateInitialized) {
+    if (this.runtimeStateInitialized || isReviewSession()) {
       return;
     }
 
@@ -564,6 +566,7 @@ export class AnalyticsService {
   }
 
   async track(name: string, data: Omit<TAnalyticsEvent, 'name' | 'timestamp' | 'queryParams'> = {}): Promise<void> {
+    if (isReviewSession()) return;
     /*     console.log(`Tracking event: ${ name }`, data);
      */    // Drop event when suppressed (time-bound and name-bound)
     if (Date.now() <= this.suppressUntil && this.suppressedEvents.has(name)) {

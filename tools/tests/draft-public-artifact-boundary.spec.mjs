@@ -5,8 +5,25 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { releaseConfiguration } from '../build-ssr-angular.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+
+test('QA testing compilation is explicit, isolated from production and bound to the verified test ref', async () => {
+  assert.equal(releaseConfiguration({}), 'production');
+  assert.equal(releaseConfiguration({ DEPLOY_ENV: 'production', GITHUB_REF: 'refs/heads/main' }), 'production');
+  assert.equal(releaseConfiguration({ DEPLOY_ENV: 'test', GITHUB_REF: 'refs/heads/test' }), 'production,testing');
+  assert.throws(() => releaseConfiguration({ DEPLOY_ENV: 'test', GITHUB_REF: 'refs/heads/main' }));
+  assert.throws(() => releaseConfiguration({ DEPLOY_ENV: 'dev' }));
+  const { projects } = JSON.parse(await readFile(path.join(repoRoot, 'angular.json'), 'utf8'));
+  const build = projects.zoolandingpage.architect.build;
+  assert.equal(build.defaultConfiguration, 'production');
+  const replacements = (name) => build.configurations[name].fileReplacements.map(item => item.with);
+  assert.ok(replacements('production').some(file => file.endsWith('/review-surface.disabled.ts')));
+  assert.deepEqual(replacements('testing'), ['src/environments/environment.testing.ts']);
+  const scripts = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8')).scripts;
+  assert.match(scripts['package:ssr:lambda'], /^node tools\/build-ssr-angular\.mjs && /);
+});
 const forbiddenSegments = new Set([
   '.git', '.github', '_repos', 'server', 'ai_notes', 'findings', 'errors-reports',
   'cvs_n_photos', 'tools', 'output', 'logs', 'reports', 'devonly', '.superpowers',

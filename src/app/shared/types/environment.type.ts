@@ -13,6 +13,7 @@ export type TQaPage = {
 };
 
 export type TQaPreview = {
+    readonly mode: 'local' | 'testing';
     readonly origin: string;
     readonly portal: string;
     readonly domain: string;

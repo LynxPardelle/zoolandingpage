@@ -9,7 +9,7 @@ import { ConfigurationsOrchestratorService } from "@/app/shared/services/configu
 import { SeoMetadataService } from "@/app/shared/services/seo-metadata.service";
 import { StructuredDataService } from "@/app/shared/services/structured-data.service";
 import { resolveStructuredDataEntries } from "@/app/shared/utility/structured-data.utility";
-import { AsyncPipe, isPlatformBrowser } from '@angular/common';
+import { AsyncPipe, isPlatformBrowser, NgComponentOutlet } from '@angular/common';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -45,9 +45,7 @@ import { I18nService } from "../../../shared/services/i18n.service";
 import { LanguageService } from "../../../shared/services/language.service";
 import { forwardAnalyticsEvent } from "../../../shared/utility/forwardAnalyticsEvent.utility";
 import { DebugWorkspaceComponent } from "../debug-workspace/debug-workspace.component";
-import { environment } from '@/environments/environment';
-import { QaLauncherComponent } from '../qa-launcher/qa-launcher.component';
-import { resolveQaContext } from '../qa-launcher/qa-context';
+import { reviewSurface } from '../qa-launcher/review-surface';
 
 @Component({
   selector: "app-root",
@@ -59,7 +57,7 @@ import { resolveQaContext } from '../qa-launcher/qa-context';
     GenericLoadingSpinnerComponent,
     GenericToastComponent,
     DebugWorkspaceComponent,
-    QaLauncherComponent,
+    NgComponentOutlet,
   ],
   templateUrl: "./app-shell.component.html",
   styles: [`
@@ -171,12 +169,8 @@ export class AppShellComponent {
     return this.i18n.tOr('ui.authRouteLoading.session', 'Revisando tu sesión segura.');
   });
   readonly routeTransitionActive = signal(false);
-  readonly qaContext = computed(() => {
-    if (!this.isBrowser || !environment.qaPreview || window.location.origin !== environment.qaPreview.origin
-      || this.routeTransitionActive() || this.privateRouteLoading().active || !this.configStore.ready()) return null;
-    return resolveQaContext(environment, new URL(window.location.href),
-      this.configStore.siteConfig(), this.configStore.pageConfig());
-  });
+  readonly review = reviewSurface(this.configStore,
+    () => this.isBrowser && !this.routeTransitionActive() && !this.privateRouteLoading().active);
   private routeTransitionStartedAt = 0;
   private routeTransitionHideTimer: number | null = null;
   private readonly routeTransitionMinimumMs = 320;

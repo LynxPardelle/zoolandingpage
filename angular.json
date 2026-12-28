@@ -101,6 +101,10 @@
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.prod.ts"
+                },
+                {
+                  "replace": "src/app/core/components/qa-launcher/review-surface.ts",
+                  "with": "src/app/core/components/qa-launcher/review-surface.disabled.ts"
                 }
               ],
               "budgets": [
@@ -116,6 +120,14 @@
                 }
               ],
               "outputHashing": "all"
+            },
+            "testing": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.testing.ts"
+                }
+              ]
             },
             "development": {
               "optimization": false,

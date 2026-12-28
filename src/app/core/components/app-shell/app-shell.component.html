@@ -23,10 +23,8 @@
 @if (showClientOnlyHosts) {
 <generic-toast-host (analyticsEvent)="handleAnalyticsEvent($event)"></generic-toast-host>
 }
-@if (qaContext(); as context) {
-  @defer (on immediate) {
-    <app-qa-launcher [context]="context" />
-  }
+@if (review(); as surface) {
+  <ng-container *ngComponentOutlet="surface.type; inputs: surface.inputs" />
 }
 @defer (when showModalHost()) {
 <generic-modal-host [config]="(orchestrator.modalHostConfig$ | async) ?? orchestrator.fallbackModalHostConfig">
@@ -35,7 +33,7 @@
 } @error {
 <span aria-hidden="true"></span>
 }
-@if (!qaContext()) {
+@if (!review()) {
   @defer (when showDebugWorkspace()) {
     <debug-workspace></debug-workspace>
   } @error {

@@ -1,9 +1,7 @@
 import type { TQaPreview } from '@/app/shared/types/environment.type';
 
-// Development-only opt-in. Public catalog identifiers are hints, never authorization.
-export const qaPreview: TQaPreview = {
-  origin: 'http://127.0.0.1:4331',
-  portal: 'http://127.0.0.1:4330/report',
+// Public catalog identifiers are hints, never authorization.
+export const qaCatalog: Pick<TQaPreview, 'domain' | 'project' | 'pages'> = {
   domain: 'zooberiahsystems.com',
   project: 'zooberiah',
   pages: [

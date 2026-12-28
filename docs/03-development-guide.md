@@ -61,7 +61,18 @@ With the public ZooBeriah Systems draft payload in `drafts/zooberiahsystems.com`
 
 Select **Solicitar cambio**, choose a visible component or the whole page, and open the report in another tab. Removing `qa=send` restores the normal preview. The switch grants no permissions.
 
-The [development catalog](../src/environments/qa-preview.ts) maps reviewed paths and component IDs to public QA identifiers. Keep it out of production. The portal must independently revalidate project access, page and target membership. The link passes only those identifiers and viewport width. It omits the original URL, field values, page text and referrer. Use synthetic reports only.
+The [review catalog](../src/environments/qa-preview.ts) maps reviewed paths and component IDs to public QA identifiers. Keep it out of production. The portal must independently revalidate project access, page and target membership. The report link passes only those identifiers and viewport width. It omits the original URL, field values, page text and referrer. Use synthetic reports only.
+
+### Hosted QA preview
+
+The testing artifact supports two public draft routes on the shared preview host.
+
+- [Home](https://test.zoolandingpage.com.mx/?draftDomain=zooberiahsystems.com&qa=send)
+- [Site catalogue and filters](https://test.zoolandingpage.com.mx/sitios-web?draftDomain=zooberiahsystems.com&qa=send)
+
+Use **Solicitar cambio**, then **Ir a Sitios web** or **Ir a Inicio** to switch pages while retaining review mode. **Salir de QA** reopens the same draft page without the flag. Only an exact, single `qa=send` on a configured public route enables the selector. Private pages, alias hosts, unknown parameters and duplicate selectors stay outside this mode. Review sessions skip the shell's analytics initialization, engagement listeners and event buffer.
+
+The [SSR build selector](../tools/build-ssr-angular.mjs) takes the existing protected workflow's `DEPLOY_ENV`. For `test` it runs Angular with `production,testing`, preserving the optimized API-backed runtime and using the [fixed test destination](../src/environments/environment.testing.ts). Production and validation without an explicit stage use the disabled module. The packaging step checks both browser and server JavaScript before delivery. The [deployment guide](./06-deployment.md) still governs publication and activation.
 
 ## Draft file ownership
 
