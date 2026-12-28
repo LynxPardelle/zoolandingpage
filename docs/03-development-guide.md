@@ -52,6 +52,17 @@ http://127.0.0.1:4200/?draftDomain=test.zoolandingpage.com.mx&draftPageId=defaul
 
 If you omit `draftDomain` on localhost, you can end up exercising fallback behavior instead of the draft you intended to test.
 
+### Local QA preview
+
+With the public ZooBeriah Systems draft payload in `drafts/zooberiahsystems.com` and the separate QA portal running on loopback port 4330, run `npm run start:qa`. Restart the preview process after code or draft changes. This command disables dependency prebundling and live reload.
+
+- [Home](http://127.0.0.1:4331/?draftDomain=zooberiahsystems.com&draftPageId=default&qa=send)
+- [Site catalogue and filters](http://127.0.0.1:4331/sitios-web?draftDomain=zooberiahsystems.com&draftPageId=sitios-web&qa=send)
+
+Select **Solicitar cambio**, choose a visible component or the whole page, and open the report in another tab. Removing `qa=send` restores the normal preview. The switch grants no permissions.
+
+The [development catalog](../src/environments/qa-preview.ts) maps reviewed paths and component IDs to public QA identifiers. Keep it out of production. The portal must independently revalidate project access, page and target membership. The link passes only those identifiers and viewport width. It omits the original URL, field values, page text and referrer. Use synthetic reports only.
+
 ## Draft file ownership
 
 Use the domain root for shared defaults and the page root for route-specific data.

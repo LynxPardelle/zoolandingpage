@@ -5,10 +5,12 @@
  */
 
 import { TEnvironment } from "@/app/shared/types/environment.type";
+import { qaPreview } from './qa-preview';
 
 export const environment: TEnvironment = {
   production: false,
   development: true,
+  qaPreview,
   apiUrl: 'https://test.zoolandingpage.com.mx',
   apiProxyUrl: 'https://11zpm6wug2.execute-api.us-east-1.amazonaws.com/Prod',
   apiProxyTestUrl: 'https://11zpm6wug2.execute-api.us-east-1.amazonaws.com/Prod',
