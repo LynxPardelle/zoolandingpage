@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { resolveDynamicValue } from '../../utility/component-orchestrator.utility';
+import { notifyFormInteraction } from '../../utility/form-interactions';
 import { I18nService } from '../../services/i18n.service';
 import { VariableStoreService } from '../../services/variable-store.service';
 import { GenericButtonComponent } from '../generic-button/generic-button.component';
@@ -695,6 +696,10 @@ export class GenericInputComponent {
       this.localDirty.set(true);
     }
 
+    if ((this.controlType() === 'select' || this.controlType() === 'button-group')
+        && !Object.is(previousValue, normalized)) {
+      notifyFormInteraction(this.host.nativeElement.closest('form'), 'selection');
+    }
     this.valueChanged.emit({
       fieldId: this.fieldId(),
       value: normalized,

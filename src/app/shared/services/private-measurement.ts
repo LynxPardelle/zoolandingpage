@@ -1,5 +1,9 @@
-const actions = ['whatsapp_click', 'appointment_open', 'appointment_booked'] as const;
+const actions = [
+  'whatsapp_click', 'appointment_open', 'appointment_booked',
+  'calculator_view', 'calculator_start', 'calculator_complete', 'calculator_result_view', 'calculator_whatsapp_click',
+] as const;
 type Action = typeof actions[number];
+export type CalculatorAction = Extract<Action, `calculator_${string}`>;
 
 const sources = new Set([
   'google', 'bing', 'meta', 'whatsapp', 'instagram', 'newsletter', 'chatgpt', 'perplexity',
