@@ -112,14 +112,15 @@ describe('QA map geometry bridge', () => {
   });
 
   it('never connects a standalone tab, stale path, or the ordinary preview', () => {
-    const { send, win, animation, stop } = mount();
+    const { win, animation, stop } = mount();
     stop();
     const parent = win.parent;
     const lookup = jasmine.createSpy('lookup');
     for (const [source, url] of [[win, href], [parent, href.replace('/shop', '/')], [parent, href.split('#')[0]]] as const) {
       Object.assign(win, { parent: source, location: { href: url } });
       const cleanup = connectReviewMap(win, context, lookup);
-      send(connect, parentOrigin, source);
+      // The standalone window in this test is an EventTarget, not a native WindowProxy.
+      win.dispatchEvent(Object.assign(new Event('message'), { data: connect, origin: parentOrigin, source }));
       cleanup();
     }
     expect(lookup).not.toHaveBeenCalled();
