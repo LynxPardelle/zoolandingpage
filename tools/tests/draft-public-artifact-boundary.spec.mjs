@@ -20,7 +20,9 @@ test('QA testing compilation is explicit, isolated from production and bound to 
   assert.equal(build.defaultConfiguration, 'production');
   const replacements = (name) => build.configurations[name].fileReplacements.map(item => item.with);
   assert.ok(replacements('production').some(file => file.endsWith('/review-surface.disabled.ts')));
-  assert.deepEqual(replacements('testing'), ['src/environments/environment.testing.ts']);
+  assert.deepEqual(replacements('testing'), [
+    'src/environments/environment.testing.ts', 'src/app/core/components/qa-launcher/qa-frame-policy.testing.ts',
+  ]);
   const scripts = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8')).scripts;
   assert.match(scripts['package:ssr:lambda'], /^node tools\/build-ssr-angular\.mjs && /);
 });

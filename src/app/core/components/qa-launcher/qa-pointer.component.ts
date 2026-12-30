@@ -6,7 +6,7 @@ import { ConfigStoreService } from '@/app/shared/services/config-store.service';
 import type { TQaTarget } from '@/app/shared/types/environment.type';
 import { environment } from '@/environments/environment';
 import { reportDestination, resolveQaContext, type QaContext } from './qa-context';
-import { pinLocation, placePin, type QaPin } from './qa-pin';
+import { documentBox, pinLocation, placePin, type QaPin } from './qa-pin';
 
 @Component({
   selector: 'app-qa-pointer',
@@ -162,15 +162,7 @@ export class QaPointerComponent {
   }
 
   private documentBox() {
-    const win = this.doc.defaultView!;
-    const root = this.doc.documentElement;
-    // The shell can scroll its full-height body instead of the document element.
-    const body = this.doc.body;
-    return {
-      left: -win.scrollX - body.scrollLeft, top: -win.scrollY - body.scrollTop,
-      width: Math.max(root.scrollWidth, body.scrollWidth),
-      height: Math.max(root.scrollHeight, body.scrollHeight),
-    };
+    return documentBox(this.doc.defaultView!);
   }
 
   private draw(): void {
