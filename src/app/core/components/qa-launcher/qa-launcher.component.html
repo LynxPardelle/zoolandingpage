@@ -1,3 +1,4 @@
+@if (!context().map) {
 @if (visual()) {
   <app-qa-pointer [context]="context()" [lookup]="element" [review]="pointing() === null ? context().pin : undefined"
     (done)="finishPoint(launcher)" />
@@ -56,3 +57,4 @@
     <p role="status">Revisa que sigues en la misma página y vuelve a abrir el selector.</p>
   }
 </dialog>
+}

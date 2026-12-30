@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, input, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, input, signal } from '@angular/core';
 import { ConfigStoreService } from '@/app/shared/services/config-store.service';
 import type { TQaTarget } from '@/app/shared/types/environment.type';
 import { resolveComponentRootDomId } from '@/app/shared/utility/component-orchestrator.utility';
 import { environment } from '@/environments/environment';
 import { previewLink, reportDestination, resolveQaContext, type QaContext } from './qa-context';
 import { QaPointerComponent } from './qa-pointer.component';
+import { connectReviewMap } from './qa-map';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +35,14 @@ export class QaLauncherComponent {
   readonly width = signal(0);
   readonly highlight = signal<DOMRect | null>(null);
   readonly destination = computed(() => reportDestination(this.context(), this.selected(), this.width()));
+
+  constructor() {
+    afterRenderEffect(cleanup => {
+      const context = this.context();
+      const win = this.doc.defaultView;
+      if (context.map && win) cleanup(connectReviewMap(win, context, this.element));
+    });
+  }
 
   point(dialog: HTMLDialogElement): void {
     this.refresh();
@@ -126,7 +135,8 @@ export class QaLauncherComponent {
     const element = matches[0];
     const tags = { text: 'h1,h2,h3,h4,h5,h6,p,span,small,strong,em', link: 'a', button: 'button', 'interaction-scope': 'form' };
     if (matches.length !== 1 || !element.matches(tags[target.type]) || !element.getClientRects().length
-      || element.closest('[hidden], [inert], [aria-hidden="true"]')) return null;
+      || element.closest('[hidden], [aria-hidden="true"]')
+      || element.closest(this.context().map ? '[inert]:not(app-root)' : '[inert]')) return null;
     return element;
   };
 }
