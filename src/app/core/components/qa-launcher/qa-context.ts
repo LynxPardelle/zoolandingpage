@@ -1,12 +1,18 @@
-import type { TDraftSiteRouteEntry, TPageConfigPayload } from '@/app/shared/types/config-payloads.types';
+import type { TDraftAuthRuntimeConfig, TDraftSiteRouteEntry, TPageConfigPayload } from '@/app/shared/types/config-payloads.types';
 import type { TEnvironment, TQaPage, TQaPreview, TQaSettings } from '@/app/shared/types/environment.type';
 
 import { readPin, validPin, type QaPin } from './qa-pin';
 
-export type QaContext = { preview: TQaPreview; page: TQaPage; pin?: QaPin };
+export type QaContext = { preview: TQaPreview; page: TQaPage; pin?: QaPin; map?: true };
 
 type PreviewEnvironment = Pick<TEnvironment, 'production' | 'development' | 'drafts' | 'qaPreview'>;
-type Site = { domain: string; routes: readonly TDraftSiteRouteEntry[]; notFoundPageId?: string };
+export type QaSiteRoutes = {
+  routes: readonly { path?: string; pageId?: string; auth?: unknown }[];
+  notFoundPageId?: string;
+  runtime?: { auth?: Partial<Pick<TDraftAuthRuntimeConfig, 'loginPageId' | 'logoutPageId' | 'accountPageId'
+    | 'callbackPageId' | 'loginPath' | 'logoutPath' | 'redirectPath'>> };
+};
+type Site = QaSiteRoutes & { domain: string; routes: readonly TDraftSiteRouteEntry[] };
 type Page = Pick<TPageConfigPayload, 'domain' | 'pageId'>;
 type Requested = { settings: TQaSettings; domain: string; path: string };
 export type QaRequest = Requested & { site: Site; pageId: string };
@@ -19,9 +25,12 @@ export function publicPath(path: unknown): path is string {
     && (path === '/' || /^(?:\/[a-z][a-z0-9-]*)+$/.test(path));
 }
 
-export function publicPageId(site: Site, path: string): string | null {
+export function publicPageId(site: QaSiteRoutes, path: string): string | null {
   const routes = site.routes.filter(route => route.path === path);
   if (routes.length !== 1 || routes[0].auth || routes[0].pageId === site.notFoundPageId) return null;
+  const auth = site.runtime?.auth;
+  if (auth && ([auth.loginPageId, auth.logoutPageId, auth.callbackPageId, auth.accountPageId].includes(routes[0].pageId)
+    || [auth.loginPath, auth.logoutPath, auth.redirectPath].some(value => value?.split(/[?#]/)[0] === path))) return null;
   return routes[0].pageId || null;
 }
 
@@ -29,7 +38,8 @@ export function publicPageId(site: Site, path: string): string | null {
 export function requestedPreview(env: PreviewEnvironment, location: URL): Requested | null {
   const preview = env.qaPreview;
   if (!preview || location.origin !== preview.origin || location.username || location.password) return null;
-  if (location.href.includes('#') && (preview.mode !== 'testing' || !readPin(location.hash))) return null;
+  if (location.href.includes('#') && (preview.mode !== 'testing'
+    || (location.hash !== '#qa-map' && !readPin(location.hash)))) return null;
   const query = location.searchParams;
   if (!location.search.slice(1).split('&').includes('qa=send') || query.getAll('qa').length !== 1) return null;
   const domain = query.get('draftDomain');
@@ -37,7 +47,8 @@ export function requestedPreview(env: PreviewEnvironment, location: URL): Reques
   if (!domain || domain.length > 253 || !domainName.test(domain)
     || /\.(?:localhost|internal|local|invalid)$/.test(domain) || !publicPath(path)) return null;
   if (preview.mode === 'testing') {
-    if (!env.production || env.development || env.drafts.enabled || query.size !== 2
+    if (!env.production || env.development || env.drafts.enabled || query.size !== 2 || /^\/api(?:\/|$)/.test(path)
+      || !['?draftDomain=' + domain + '&qa=send', '?qa=send&draftDomain=' + domain].includes(location.search)
       || location.origin !== 'https://test.zoolandingpage.com.mx'
       || preview.portal !== 'https://qa-test.zooberiahsystems.com/report') return null;
     return { settings: preview, domain, path };
@@ -77,6 +88,7 @@ export function resolveQaContext(
     || preview.origin !== settings.origin || preview.portal !== settings.portal) return null;
   const page = preview.pages.find(item => item.path === path && item.pageId === pageId);
   if (!page) return null;
+  if (location.hash === '#qa-map') return { preview, page, map: true };
   const pin = readPin(location.hash);
   if (pin && pin.target !== 'page' && !page.targets.some(item => item.id === pin.target)) return null;
   return pin ? { preview, page, pin } : { preview, page };

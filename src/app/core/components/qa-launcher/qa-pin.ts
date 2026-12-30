@@ -1,6 +1,16 @@
 export type QaPin = Readonly<{ target: string; x: number; y: number; width: number; height: number }>;
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
+/** The shell can scroll its full-height body instead of the document element. */
+export function documentBox(win: Window): Box {
+  const { body, documentElement: root } = win.document;
+  return {
+    left: -win.scrollX - body.scrollLeft, top: -win.scrollY - body.scrollTop,
+    width: Math.max(root.scrollWidth, body.scrollWidth),
+    height: Math.max(root.scrollHeight, body.scrollHeight),
+  };
+}
+
 const between = (n: number, low: number, high: number) => Number.isInteger(n) && n >= low && n <= high;
 
 export function validPin(pin: QaPin): boolean {
@@ -29,6 +39,6 @@ export function placePin(target: string, box: Box, clientX: number, clientY: num
   return validPin(pin) ? pin : null;
 }
 
-export function pinLocation(pin: QaPin, box: Box) {
+export function pinLocation(pin: Pick<QaPin, 'x' | 'y'>, box: Box) {
   return { x: box.left + box.width * pin.x / 10000, y: box.top + box.height * pin.y / 10000 };
 }
