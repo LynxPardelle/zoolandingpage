@@ -12,7 +12,6 @@ const DEFAULT_API_STAGE = 'Prod';
 const DEFAULT_API_DOMAIN = 'api.zoolandingpage.com.mx';
 const DEFAULT_TOPIC_NAME = 'zoolanding-ops-alerts';
 const DEFAULT_RESERVED_CONCURRENCY = 100;
-const DEFAULT_CONCURRENCY_ALARM_THRESHOLD = 80;
 const DEFAULT_BUDGET_NAME = 'zoolanding-serverless-runtime-monthly-10usd';
 const DEFAULT_BUDGET_AMOUNT_USD = 10;
 const DEFAULT_TIME_ZONE = 'America/Mexico_City';
@@ -157,133 +156,6 @@ function buildBudgetNotifications(alertEmail) {
       Subscribers: [subscriber],
     },
   ];
-}
-
-function buildAlarmDefinitions({
-  functionName,
-  apiName = DEFAULT_API_NAME,
-  apiStage = DEFAULT_API_STAGE,
-  cloudFrontDistributionId,
-  topicArn,
-  concurrencyThreshold = DEFAULT_CONCURRENCY_ALARM_THRESHOLD,
-}) {
-  const common = {
-    period: '300',
-    evaluationPeriods: '1',
-    datapointsToAlarm: '1',
-    treatMissingData: 'notBreaching',
-    alarmActions: topicArn ? [topicArn] : [],
-    okActions: topicArn ? [topicArn] : [],
-  };
-
-  return [
-    {
-      name: 'zoolanding-runtime-lambda-errors',
-      description: 'Zoolanding runtime-read Lambda has at least one error in 5 minutes.',
-      namespace: 'AWS/Lambda',
-      metricName: 'Errors',
-      dimensions: [{ Name: 'FunctionName', Value: functionName }],
-      statistic: 'Sum',
-      threshold: '1',
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      ...common,
-    },
-    {
-      name: 'zoolanding-runtime-lambda-throttles',
-      description: 'Zoolanding runtime-read Lambda has at least one throttle in 5 minutes.',
-      namespace: 'AWS/Lambda',
-      metricName: 'Throttles',
-      dimensions: [{ Name: 'FunctionName', Value: functionName }],
-      statistic: 'Sum',
-      threshold: '1',
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      ...common,
-    },
-    {
-      name: 'zoolanding-runtime-lambda-concurrency-high',
-      description: 'Zoolanding runtime-read Lambda concurrency reached 80 percent of reserved concurrency.',
-      namespace: 'AWS/Lambda',
-      metricName: 'ConcurrentExecutions',
-      dimensions: [{ Name: 'FunctionName', Value: functionName }],
-      statistic: 'Maximum',
-      threshold: String(concurrencyThreshold),
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      ...common,
-    },
-    {
-      name: 'zoolanding-runtime-apigw-5xx',
-      description: 'Zoolanding runtime-read API Gateway returned at least one 5XX in 5 minutes.',
-      namespace: 'AWS/ApiGateway',
-      metricName: '5XXError',
-      dimensions: [
-        { Name: 'ApiName', Value: apiName },
-        { Name: 'Stage', Value: apiStage },
-      ],
-      statistic: 'Sum',
-      threshold: '1',
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      ...common,
-    },
-    {
-      name: 'zoolanding-runtime-cloudfront-5xx-rate',
-      description: 'api.zoolandingpage.com.mx CloudFront 5xxErrorRate reached at least 1 percent in 5 minutes.',
-      namespace: 'AWS/CloudFront',
-      metricName: '5xxErrorRate',
-      dimensions: [
-        { Name: 'DistributionId', Value: cloudFrontDistributionId },
-        { Name: 'Region', Value: 'Global' },
-      ],
-      statistic: 'Average',
-      ...common,
-      evaluationPeriods: '3',
-      datapointsToAlarm: '2',
-      threshold: '1',
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      region: 'us-east-1',
-    },
-  ];
-}
-
-function alarmToAwsArgs(alarm, region) {
-  const args = [
-    'cloudwatch',
-    'put-metric-alarm',
-    '--region',
-    alarm.region ?? region,
-    '--alarm-name',
-    alarm.name,
-    '--alarm-description',
-    alarm.description,
-    '--namespace',
-    alarm.namespace,
-    '--metric-name',
-    alarm.metricName,
-    '--statistic',
-    alarm.statistic,
-    '--period',
-    alarm.period,
-    '--evaluation-periods',
-    alarm.evaluationPeriods,
-    '--datapoints-to-alarm',
-    alarm.datapointsToAlarm,
-    '--threshold',
-    alarm.threshold,
-    '--comparison-operator',
-    alarm.comparisonOperator,
-    '--treat-missing-data',
-    alarm.treatMissingData,
-  ];
-
-  if (alarm.dimensions.length > 0) {
-    args.push('--dimensions', ...alarm.dimensions.map(dimension => `Name=${dimension.Name},Value=${dimension.Value}`));
-  }
-  if (alarm.alarmActions.length > 0) {
-    args.push('--alarm-actions', ...alarm.alarmActions);
-  }
-  if (alarm.okActions.length > 0) {
-    args.push('--ok-actions', ...alarm.okActions);
-  }
-  return args;
 }
 
 function runCommand(command, args) {
@@ -455,17 +327,6 @@ async function ensureReservedConcurrency({ region, functionName, reservedConcurr
   return { before: currentValue, target: reservedConcurrency };
 }
 
-async function putAlarms({ alarms, region, accountId, tags, apply }) {
-  if (!apply) return false;
-  for (const alarm of alarms) {
-    await runCommand('aws', alarmToAwsArgs(alarm, region));
-    const alarmRegion = alarm.region ?? region;
-    const alarmArn = `arn:aws:cloudwatch:${alarmRegion}:${accountId}:alarm:${alarm.name}`;
-    await runCommand('aws', ['cloudwatch', 'tag-resource', '--region', alarmRegion, '--resource-arn', alarmArn, '--tags', ...tagsAsListArgs(tags)]);
-  }
-  return true;
-}
-
 async function budgetExists(accountId, budgetName) {
   try {
     await awsJson(['budgets', 'describe-budget', '--account-id', accountId, '--budget-name', budgetName, '--region', 'us-east-1']);
@@ -513,7 +374,6 @@ async function main() {
   const apiStage = args['api-stage'] ?? DEFAULT_API_STAGE;
   const apiDomain = args['api-domain'] ?? DEFAULT_API_DOMAIN;
   const reservedConcurrency = integerArg(args, 'reserved-concurrency', DEFAULT_RESERVED_CONCURRENCY, 1);
-  const concurrencyThreshold = integerArg(args, 'concurrency-alarm-threshold', Math.floor(reservedConcurrency * 0.8), 1);
   const budgetName = args['budget-name'] ?? DEFAULT_BUDGET_NAME;
   const budgetAmountUsd = integerArg(args, 'budget-amount-usd', DEFAULT_BUDGET_AMOUNT_USD, 1);
   const services = args.services ? splitList(args.services) : DEFAULT_BUDGET_SERVICES;
@@ -548,15 +408,6 @@ async function main() {
     apply,
   });
 
-  const alarms = buildAlarmDefinitions({
-    functionName,
-    apiName: api.name,
-    apiStage,
-    cloudFrontDistributionId,
-    topicArn: topic.topicArn,
-    concurrencyThreshold,
-  });
-
   await tagRuntimeResources({
     region,
     accountId,
@@ -564,13 +415,6 @@ async function main() {
     apiId: api.id,
     cloudFrontDistributionId,
     workDir,
-    tags: DEFAULT_TAGS,
-    apply,
-  });
-  await putAlarms({
-    alarms,
-    region,
-    accountId,
     tags: DEFAULT_TAGS,
     apply,
   });
@@ -599,13 +443,7 @@ async function main() {
     topicName,
     emailSubscriptionConfigured: emailSubscription.configured,
     emailSubscriptionPendingConfirmation: emailSubscription.pendingConfirmation,
-    alarms: alarms.map(alarm => ({
-      name: alarm.name,
-      namespace: alarm.namespace,
-      metricName: alarm.metricName,
-      threshold: alarm.threshold,
-      statistic: alarm.statistic,
-    })),
+    alarms: [],
     budget: {
       name: budget.name,
       amountUsd: budgetAmountUsd,
@@ -630,9 +468,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 export {
   DEFAULT_BUDGET_AMOUNT_USD,
   DEFAULT_BUDGET_NAME,
-  DEFAULT_CONCURRENCY_ALARM_THRESHOLD,
   DEFAULT_RESERVED_CONCURRENCY,
-  buildAlarmDefinitions,
   buildBudgetConfig,
   buildBudgetNotifications,
   buildCloudFrontTags,
