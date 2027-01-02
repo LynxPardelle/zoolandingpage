@@ -358,6 +358,7 @@ export class ConfigBootstrapService {
         this.language.configureLanguages(
             draftLanguages.map((entry) => entry.code),
             { defaultLanguage, requestedLanguage: requestedLang, routeLanguage: opts?.routeLanguage,
+                ...(loadedVariables?.variables?.['urlLanguageOnly'] === true ? { urlLanguageOnly: true } : {}),
                 ...(siteConfig?.runtime?.contentHubs ? {contentHubs: siteConfig.runtime.contentHubs} : {}) }
         );
         const lang = this.language.currentLanguage();

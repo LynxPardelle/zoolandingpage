@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { setTestBrowserUrl } from '@/test-browser-state';
 
 import { GenericCardComponent } from './generic-card.component';
+import { ConfigStoreService } from '../../services/config-store.service';
 
 describe('GenericCardComponent', () => {
     let fixture: ComponentFixture<GenericCardComponent>;
@@ -147,6 +148,18 @@ describe('GenericCardComponent', () => {
         const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a');
 
         expect(link?.getAttribute('href')).toBe('/blog/web/qa-ssr?draftDomain=zoositioweb.com.mx&debugWorkspace=false&lang=es');
+    });
+
+    it('leaves fixed language paths clean on URL-driven sites', () => {
+        const store = TestBed.inject(ConfigStoreService);
+        store.setSiteConfig({ routes: [{ path: '/fixed/en', language: 'en', pageId: 'fixed' }] } as never);
+        setBrowserUrl('/home?draftDomain=example.com&lang=zh');
+        fixture.componentInstance.config = { href: '/fixed/en#main' };
+        expect(fixture.componentInstance.linkHref()).toBe('/fixed/en?draftDomain=example.com&lang=zh#main');
+        store.setVariables({ version: 1, domain: 'example.com', pageId: 'home', variables: { urlLanguageOnly: true } });
+        expect(fixture.componentInstance.linkHref()).toBe('/fixed/en?draftDomain=example.com#main');
+        fixture.componentInstance.config = { href: '/services' };
+        expect(fixture.componentInstance.linkHref()).toBe('/services?draftDomain=example.com&lang=zh');
     });
 
     it('accepts linkHref as a backwards-compatible card link alias', () => {

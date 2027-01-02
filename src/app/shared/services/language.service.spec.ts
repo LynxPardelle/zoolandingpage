@@ -111,6 +111,50 @@ describe('LanguageService', () => {
         expect(document.cookie).toContain('zlp_lang=es');
     });
 
+    it('renders the canonical language regardless of prior preferences and preserves campaign parameters', () => {
+        const opts = { defaultLanguage: 'es', requestedLanguage: 'en', urlLanguageOnly: true };
+        const languages = ['es', 'en', 'zh'];
+        document.cookie = 'zlp_lang=zh; Path=/; SameSite=Lax';
+        setBrowserUrl('/servicios?utm_source=test#inicio');
+        service.configureLanguages(languages, opts);
+        expect(service.currentLanguage()).toBe('es');
+        expect(document.cookie).toContain('zlp_lang=zh');
+        service.setLanguage('en');
+        expect(location.search).toBe('?utm_source=test&lang=en');
+        service.setLanguage('es');
+        expect(location.search + location.hash).toBe('?utm_source=test#inicio');
+        setBrowserUrl('/servicios?lang=zh');
+        service.configureLanguages(languages, opts);
+        expect(service.currentLanguage()).toBe('zh');
+        service.configureLanguages(languages, { ...opts, routeLanguage: 'en' });
+        service.setLanguage('es');
+        expect(service.currentLanguage()).toBe('en');
+        setBrowserUrl('/servicios?lang=de');
+        service.configureLanguages(languages, opts);
+        expect(service.currentLanguage()).toBe('es');
+        service.configureLanguages(languages, { defaultLanguage: 'es', requestedLanguage: 'en' });
+        expect(service.currentLanguage()).toBe('en');
+    });
+
+    for (const [query, expected] of [['', 'es'], ['?lang=en', 'en'], ['?lang=zh', 'zh']]) {
+        it(`uses the SSR request URL over the cookie in URL mode (${expected})`, () => {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+                providers: [
+                    { provide: PLATFORM_ID, useValue: 'server' },
+                    { provide: REQUEST, useValue: new Request('https://example.com/services' + query, {
+                        headers: { cookie: 'zlp_lang=en' },
+                    }) },
+                ],
+            });
+            const ssr = TestBed.inject(LanguageService);
+            ssr.configureLanguages(['es', 'en', 'zh'], {
+                defaultLanguage: 'es', urlLanguageOnly: true, requestedLanguage: 'zh',
+            });
+            expect(ssr.currentLanguage()).toBe(expected);
+        });
+    }
+
     it('reads the SSR language preference from the request URL', () => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
