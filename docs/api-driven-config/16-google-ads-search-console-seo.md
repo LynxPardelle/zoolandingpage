@@ -215,6 +215,12 @@ https://assets.zoolandingpage.com.mx/zoolandingpage.com.mx/shared/seo-images/zoo
 
 Keep social cards as public HTTPS raster assets, ideally 1200x630 JPG/PNG/WebP. Browser icons should not double as Open Graph images because social platforms may ignore tiny SVG/favicon assets.
 
+## Stable language URLs
+
+For multilingual sites with a separate canonical per language, set `variables.urlLanguageOnly` to the boolean `true` in the shared `variables.json`. Keep the default language canonical free of the `lang` query and provide explicit `?lang=...` canonicals for the translations. A route with its own `language` remains fixed. On other routes the URL selects the language, with the site default for a clean URL. This keeps the initial document and the hydrated page consistent even when a visitor has a different saved preference.
+
+Use `preserveLanguageQueryParam: false` for links and dropdown items pointing to fixed language paths. Check the initial and rendered HTML, internal links, language selector and campaign parameters with a different browser locale and an existing language cookie.
+
 ## Robots and sitemap
 
 `robots.txt` is generated per requested host and keeps:

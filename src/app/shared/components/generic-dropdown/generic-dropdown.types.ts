@@ -10,6 +10,7 @@ export type DropdownItem = {
     readonly disabled?: TDynamicValue<boolean>;
     readonly value?: TDynamicStringValue;
     readonly href?: TDynamicStringValue;
+    readonly preserveLanguageQueryParam?: boolean;
     readonly ariaLabel?: TDynamicValue<DropdownTextValue>;
 };
 

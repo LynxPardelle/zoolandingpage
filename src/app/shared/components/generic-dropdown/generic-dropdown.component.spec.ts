@@ -144,6 +144,15 @@ describe('GenericDropdown', () => {
     expect(component.opened()).toBeFalse();
   });
 
+  it('omits the sticky language for fixed-language destinations and keeps preview context', () => {
+    window.history.pushState({}, '', '/?draftDomain=example.com&lang=zh');
+    const component = fixture.debugElement.children[0].componentInstance as GenericDropdown;
+    const item = { id: 'fixed', label: 'English', href: '/fixed/en#main', preserveLanguageQueryParam: false };
+    expect(component.itemHref(item)).toBe('/fixed/en?draftDomain=example.com#main');
+    expect(component.itemHref({ ...item, href: undefined, value: '/fixed/en' }))
+      .toBe('/fixed/en?draftDomain=example.com');
+  });
+
   it('navigates internal menu hrefs while preserving draft query params', () => {
     window.history.pushState({}, '', '/?draftDomain=grupoastralegal.com&debugWorkspace=false&lang=es');
     fixture.destroy();
