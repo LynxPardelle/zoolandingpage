@@ -330,6 +330,18 @@ describe('ConfigBootstrapService', () => {
         expect(analytics.scrollMilestones).toBeUndefined();
     });
 
+    it('enables URL language selection only for drafts that explicitly request it', async () => {
+        mockSuccessfulBootstrapPayloads();
+        store.setSiteConfig(createSiteConfig());
+        source.loadVariables.and.resolveTo({
+            version: 1, pageId: 'blog', domain: 'zoolandingpage.com.mx', variables: { urlLanguageOnly: true },
+        });
+        await service.load({ domain: 'zoolandingpage.com.mx', pageId: 'blog', lang: 'en' });
+        expect(language.configureLanguages).toHaveBeenCalledWith(
+            jasmine.any(Array), jasmine.objectContaining({ urlLanguageOnly: true }),
+        );
+    });
+
     it('passes an authoritative fixed route language separately from the requested language', async () => {
         mockSuccessfulBootstrapPayloads();
         const siteConfig = {

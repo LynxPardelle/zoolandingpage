@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { I18nService } from '../../services/i18n.service';
+import { ConfigStoreService } from '../../services/config-store.service';
 import { DRAFT_RUNTIME_STICKY_QUERY_PARAMS } from '../../services/draft-runtime.service';
 import { resolveDynamicValue, resolveStyleRecord } from '../../utility/component-orchestrator.utility';
 import { navigateInCurrentWindow } from '../../utility/navigation/browser-navigation.utility';
@@ -27,6 +28,7 @@ import { TGenericCardAction, TGenericCardConfig } from './generic-card.types';
 })
 export class GenericCardComponent {
   private readonly i18n = inject(I18nService);
+  private readonly store = inject(ConfigStoreService);
   private readonly request = inject(REQUEST, { optional: true });
   private readonly _config = signal<TGenericCardConfig>({});
   readonly stars = signal<readonly number[]>([1, 2, 3, 4, 5]);
@@ -94,12 +96,17 @@ export class GenericCardComponent {
   readonly href = computed(() =>
     String(resolveDynamicValue(this._config().href ?? this._config().linkHref) ?? '').trim()
   );
-  readonly navigationTarget = computed(() =>
-    resolveNavigationTarget(this.href(), {
+  readonly navigationTarget = computed(() => {
+    const href = this.href();
+    const fixedLanguage = this.store.variables?.()?.variables?.['urlLanguageOnly'] === true
+      && this.store.siteConfig()?.routes?.some(route => route.language && route.path === href.split(/[?#]/, 1)[0]);
+    return resolveNavigationTarget(href, {
       currentHref: this.currentRequestHref(),
-      stickyQueryParams: DRAFT_RUNTIME_STICKY_QUERY_PARAMS,
-    })
-  );
+      stickyQueryParams: fixedLanguage
+        ? DRAFT_RUNTIME_STICKY_QUERY_PARAMS.filter(key => key !== 'lang')
+        : DRAFT_RUNTIME_STICKY_QUERY_PARAMS,
+    });
+  });
   readonly linkHref = computed(() => this.navigationTarget().href);
   readonly linkLabel = computed(() =>
     String(resolveDynamicValue(this._config().linkLabel) ?? '').trim()
