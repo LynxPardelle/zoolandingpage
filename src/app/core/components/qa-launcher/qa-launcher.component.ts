@@ -1,13 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, input, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, input, signal } from '@angular/core';
 import { ConfigStoreService } from '@/app/shared/services/config-store.service';
 import type { TQaTarget } from '@/app/shared/types/environment.type';
 import { resolveComponentRootDomId } from '@/app/shared/utility/component-orchestrator.utility';
 import { environment } from '@/environments/environment';
 import { previewLink, reportDestination, resolveQaContext, type QaContext } from './qa-context';
+import { QaPointerComponent } from './qa-pointer.component';
+import { connectReviewMap } from './qa-map';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-qa-launcher',
+  imports: [QaPointerComponent],
   host: {
     '(window:resize)': 'refresh()',
     '(window:hashchange)': 'refresh()',
@@ -18,6 +21,8 @@ import { previewLink, reportDestination, resolveQaContext, type QaContext } from
 })
 export class QaLauncherComponent {
   readonly context = input.required<QaContext>();
+  readonly pointing = signal<boolean | null>(null);
+  readonly visual = computed(() => this.pointing() ?? !!this.context().pin);
   readonly alternate = computed(() => {
     const { preview, page } = this.context();
     const other = preview.pages.find(item => item.path !== page.path);
@@ -30,6 +35,30 @@ export class QaLauncherComponent {
   readonly width = signal(0);
   readonly highlight = signal<DOMRect | null>(null);
   readonly destination = computed(() => reportDestination(this.context(), this.selected(), this.width()));
+
+  constructor() {
+    afterRenderEffect(cleanup => {
+      const context = this.context();
+      const win = this.doc.defaultView;
+      if (context.map && win) cleanup(connectReviewMap(win, context, this.element));
+    });
+  }
+
+  point(dialog: HTMLDialogElement): void {
+    this.refresh();
+    if (!this.width()) return;
+    dialog.close();
+    this.pointing.set(true);
+  }
+
+  finishPoint(launcher: HTMLButtonElement): void {
+    const win = this.doc.defaultView;
+    if (win && this.context().pin && this.pointing() === null) {
+      win.history.replaceState(win.history.state, '', previewLink(this.context().preview, this.context().page, true));
+    }
+    this.pointing.set(false);
+    win?.requestAnimationFrame(() => launcher.focus({ preventScroll: true }));
+  }
 
   exit(): void {
     const { preview, page } = this.context();
@@ -94,7 +123,7 @@ export class QaLauncherComponent {
     dialog.close();
   }
 
-  private element(target: TQaTarget): HTMLElement | null {
+  readonly element = (target: TQaTarget): HTMLElement | null => {
     const payload = this.store.components();
     if (payload?.pageId !== this.context().page.pageId || payload.domain !== this.context().preview.domain) return null;
     const component = payload.components.find((item) => item.id === target.id && item.type === target.type);
@@ -106,7 +135,8 @@ export class QaLauncherComponent {
     const element = matches[0];
     const tags = { text: 'h1,h2,h3,h4,h5,h6,p,span,small,strong,em', link: 'a', button: 'button', 'interaction-scope': 'form' };
     if (matches.length !== 1 || !element.matches(tags[target.type]) || !element.getClientRects().length
-      || element.closest('[hidden], [inert], [aria-hidden="true"]')) return null;
+      || element.closest('[hidden], [aria-hidden="true"]')
+      || element.closest(this.context().map ? '[inert]:not(app-root)' : '[inert]')) return null;
     return element;
-  }
+  };
 }

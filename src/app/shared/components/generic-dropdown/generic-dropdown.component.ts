@@ -524,16 +524,18 @@ export class GenericDropdown {
       (item as Record<string, unknown>)['href']
     );
     if (typeof explicitHref === 'string' && explicitHref.trim().length > 0) {
-      return this.navigationHref(explicitHref);
+      return this.navigationHref(explicitHref, item);
     }
 
     const value = this.itemValue(item).trim();
-    return this.navigationHref(value);
+    return this.navigationHref(value, item);
   }
 
-  private navigationHref(value: unknown): string {
+  private navigationHref(value: unknown, item: DropdownItem): string {
     return resolveNavigationTarget(toNavigationHref(value), {
-      stickyQueryParams: DRAFT_RUNTIME_STICKY_QUERY_PARAMS,
+      stickyQueryParams: item.preserveLanguageQueryParam === false
+        ? DRAFT_RUNTIME_STICKY_QUERY_PARAMS.filter((key) => key !== 'lang')
+        : DRAFT_RUNTIME_STICKY_QUERY_PARAMS,
     }).href || '#';
   }
 

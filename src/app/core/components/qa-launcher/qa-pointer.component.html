@@ -1,0 +1,27 @@
+<div class="shield" aria-hidden="true" [class.review]="!!review()"
+  (pointerdown)="down($event)" (pointercancel)="clearGesture()" (click)="pick($event)"
+  (auxclick)="$event.preventDefault()" (contextmenu)="$event.preventDefault()"></div>
+@if (ring(); as rect) {
+  <div class="ring" aria-hidden="true" [style.top.px]="rect.top" [style.left.px]="rect.left"
+    [style.width.px]="rect.width" [style.height.px]="rect.height"></div>
+}
+@if (marker(); as point) {
+  <div class="marker" aria-hidden="true" [style.top.px]="point.y" [style.left.px]="point.x"></div>
+}
+<section role="dialog" aria-modal="true" aria-labelledby="qa-point-title" [class.above]="above()">
+  <div aria-live="polite">
+    <strong id="qa-point-title">{{ review() ? 'Punto de revisión' : pin() ? 'Punto seleccionado' : 'Señala el cambio' }}</strong>
+    @if (pin()) { <div class="label">{{ label() }}</div> }
+    @if (warning()) { <p>{{ warning() }}</p> }
+    @else if (!review() && !pin()) { <p>Desplázate y toca el lugar exacto. Los enlaces y formularios están bloqueados.</p> }
+    @else if (!review()) { <p>Toca otro lugar para corregir. Se compartirán el punto y las medidas, sin datos del formulario.</p> }
+  </div>
+  <div class="actions">
+    <button #cancel type="button" (click)="done.emit()">{{ review() ? 'Cerrar' : 'Cancelar' }}</button>
+    @if (href()) {
+      <a [href]="href()" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" (click)="confirm($event)">
+        Confirmar y abrir reporte ↗
+      </a>
+    }
+  </div>
+</section>

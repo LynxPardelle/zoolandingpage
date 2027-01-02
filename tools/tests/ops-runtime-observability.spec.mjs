@@ -1,12 +1,11 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
   DEFAULT_BUDGET_AMOUNT_USD,
   DEFAULT_BUDGET_NAME,
-  DEFAULT_CONCURRENCY_ALARM_THRESHOLD,
   DEFAULT_RESERVED_CONCURRENCY,
-  buildAlarmDefinitions,
   buildBudgetConfig,
   buildBudgetNotifications,
   buildCloudFrontTags,
@@ -29,32 +28,10 @@ test('parseArgs captures apply and observability options', () => {
   assert.equal(args['alert-email'], 'ops@example.com');
 });
 
-test('buildAlarmDefinitions creates impact-oriented runtime alarms', () => {
-  const alarms = buildAlarmDefinitions({
-    functionName: 'runtime-read',
-    apiName: 'runtime-api',
-    apiStage: 'Prod',
-    cloudFrontDistributionId: 'DIST123',
-    topicArn: 'arn:aws:sns:us-east-1:123:topic',
-    concurrencyThreshold: DEFAULT_CONCURRENCY_ALARM_THRESHOLD,
-  });
-
-  assert.deepEqual(
-    alarms.map(alarm => alarm.name),
-    [
-      'zoolanding-runtime-lambda-errors',
-      'zoolanding-runtime-lambda-throttles',
-      'zoolanding-runtime-lambda-concurrency-high',
-      'zoolanding-runtime-apigw-5xx',
-      'zoolanding-runtime-cloudfront-5xx-rate',
-    ],
-  );
-  assert.equal(alarms.every(alarm => alarm.treatMissingData === 'notBreaching'), true);
-  assert.equal(alarms.find(alarm => alarm.name.endsWith('concurrency-high')).threshold, String(DEFAULT_CONCURRENCY_ALARM_THRESHOLD));
-  const cloudFrontAlarm = alarms.find(alarm => alarm.name.endsWith('cloudfront-5xx-rate'));
-  assert.equal(cloudFrontAlarm.region, 'us-east-1');
-  assert.equal(cloudFrontAlarm.evaluationPeriods, '3');
-  assert.equal(cloudFrontAlarm.datapointsToAlarm, '2');
+test('runtime setup never creates or updates CloudWatch alarms', () => {
+  const script = readFileSync(new URL('../ops/configure-runtime-observability.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(script, /put-metric-alarm|put-composite-alarm|PutMetricAlarm|PutCompositeAlarm/);
+  assert.match(script, /alarms: \[\]/);
 });
 
 test('buildBudgetConfig scopes a notification-only monthly cost budget to runtime services', () => {

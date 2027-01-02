@@ -7,6 +7,7 @@ import {
     writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import compression from 'compression';
+import { applyReviewFramePolicy } from '@/app/core/components/qa-launcher/qa-frame-policy';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -3860,6 +3861,11 @@ async function decorateHtmlResponse(
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   applyProtectedHtmlCacheHeaders(headers, siteConfig, req.path);
+  if (environment === 'test' && isSharedTestingDraftPreviewRequest(req, host)
+    && req.method === 'GET' && !notFoundDocument && response.status === 200 && effectiveStatus === 200
+    && !protectedRequestContexts.has(req) && !isProtectedRequestPath(siteConfig, req.path)) {
+    applyReviewFramePolicy(headers, host, req.originalUrl, siteConfig, requestPageConfig);
+  }
 
   const html = await response.text();
   const canonicalSuppressed = effectiveStatus !== 404 && pageConfig?.seo?.canonicalMode === 'none';

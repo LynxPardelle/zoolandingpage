@@ -29,6 +29,7 @@ export class LanguageService {
   private readonly _defaultLanguage = signal<SupportedLanguage>(FRAMEWORK_DEFAULT_LANGUAGE);
   private readonly _availableLanguages = signal<readonly SupportedLanguage[]>([FRAMEWORK_DEFAULT_LANGUAGE]);
   private readonly _routeLanguage = signal<SupportedLanguage | null>(null);
+  private urlLanguageOnly = false;
   private journalHub:unknown=null;
 
   // Public readonly signals
@@ -57,8 +58,15 @@ export class LanguageService {
   // Public methods
   configureLanguages(
     languages: readonly string[],
-    opts?: { defaultLanguage?: string; requestedLanguage?: string; routeLanguage?: string; contentHubs?: readonly unknown[] }
+    opts?: {
+      defaultLanguage?: string;
+      requestedLanguage?: string;
+      routeLanguage?: string;
+      urlLanguageOnly?: boolean;
+      contentHubs?: readonly unknown[];
+    }
   ): void {
+    this.urlLanguageOnly = opts?.urlLanguageOnly === true;
     this.journalHub=opts?.contentHubs?.find(isFixedJournal)??null;
     const normalized = this.normalizeLanguages(languages);
     const fallback = this.normalizeSingleLanguage(opts?.defaultLanguage)
@@ -77,15 +85,18 @@ export class LanguageService {
     }
     this._routeLanguage.set(null);
 
-    const requested = this.normalizeSingleLanguage(opts?.requestedLanguage);
-    const preferred = requested
-      ?? this.getSavedLanguage()
-      ?? this._detectBrowserLanguage()
-      ?? this._defaultLanguage();
+    // The bootstrap preference can contain a cookie or the browser locale.
+    // A localized canonical must render the same language for every visitor.
+    const preferred = this.urlLanguageOnly
+      ? this.getUrlLanguage() ?? this._defaultLanguage()
+      : this.normalizeSingleLanguage(opts?.requestedLanguage)
+        ?? this.getSavedLanguage()
+        ?? this._detectBrowserLanguage()
+        ?? this._defaultLanguage();
 
     const resolved = this.resolvePreferredLanguage(preferred);
     this._currentLanguage.set(resolved);
-    this._saveLanguage(resolved);
+    if (!this.urlLanguageOnly) this._saveLanguage(resolved);
   }
 
   setLanguage(language: SupportedLanguage): void {
@@ -289,11 +300,13 @@ export class LanguageService {
         return;
       }
 
-      if (url.searchParams.get(LANGUAGE_QUERY_PARAM) === language) {
-        return;
+      if (this.urlLanguageOnly && language === this._defaultLanguage()) {
+        if (!url.searchParams.has(LANGUAGE_QUERY_PARAM)) return;
+        url.searchParams.delete(LANGUAGE_QUERY_PARAM);
+      } else {
+        if (url.searchParams.get(LANGUAGE_QUERY_PARAM) === language) return;
+        url.searchParams.set(LANGUAGE_QUERY_PARAM, language);
       }
-
-      url.searchParams.set(LANGUAGE_QUERY_PARAM, language);
       window.history.replaceState(window.history.state, '', `${ url.pathname }${ url.search }${ url.hash }`);
     } catch {
       // URL persistence is best-effort; the signal and local storage still hold the selected language.
